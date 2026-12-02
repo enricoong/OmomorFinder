@@ -42,6 +42,11 @@ examples:
   omomorfinder example.com --proxy socks5://127.0.0.1:9050 --resolvers 1.1.1.1,9.9.9.9
   omomorfinder --setup
 
+sub-command:
+  omomorfinder campaign -r people.csv --brand-domain example.com   (simulate a phishing-awareness
+                                                                    campaign; nothing is sent)
+  omomorfinder campaign --list-scenarios        (see 'omomorfinder campaign -h' for every option)
+
 the target is a domain (example.com, exämple.de), not a URL.
 api keys (environment or .env in the current dir / ~/.config/omomorfinder/.env):
   VT_API_KEY, ABUSEIPDB_API_KEY, URLSCAN_API_KEY, VT_RATE_PER_MIN (default 4)
@@ -464,6 +469,17 @@ def main(argv: list[str] | None = None) -> int:
     Returns:
         int: Process exit code.
     """
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "campaign":
+        from .phishing.cli import run_campaign
+        console = Console(highlight=False, no_color="--no-color" in argv, soft_wrap=False)
+        load_dotenv_files()
+        try:
+            return run_campaign(argv[1:], console)
+        except KeyboardInterrupt:
+            console.print("\n[bold #ffd000]▲[/] interrupted by user")
+            return 130
+
     args = build_parser().parse_args(argv)
     console = Console(highlight=False, no_color=args.no_color, stderr=args.json, soft_wrap=False)
     logging.basicConfig(
