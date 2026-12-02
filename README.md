@@ -21,8 +21,7 @@ Livelli di pericolosità: **80+ CRITICAL**, **60+ HIGH**, **40+ MEDIUM**, **20+ 
 ## Installazione
 
 Requisiti: **Linux**, **Python ≥ 3.11**, `git`, `bash`. Le librerie Python vengono installate in un
-ambiente virtuale privato (`.venv`, nella cartella del progetto), mai nel Python di sistema: quasi
-tutte le distribuzioni lo vietano (PEP 668, errore `externally-managed-environment`).
+ambiente virtuale privato (`.venv`, nella cartella del progetto).
 Non serve attivarlo: il comando `omomorfinder` usa `.venv` da solo.
 
 ### 1. Pacchetti di sistema (per famiglia di distribuzione)
@@ -55,7 +54,7 @@ L'installer riconosce la famiglia dal gestore di pacchetti (`apt`, `dnf`, `pacma
 e, in 7 passi numerati, mostra ogni comando prima di eseguirlo:
 
 1. controlla sistema, famiglia e Python (≥ 3.11);
-2. **verifica davvero** che `python -m venv` funzioni; se manca il supporto (tipico di Debian/Kali:
+2. verifica che `python -m venv` funzioni; se manca il supporto (tipico di Debian/Kali:
    `python3.X-venv`) propone di installare il pacchetto giusto per la distribuzione;
 3. crea `.venv` (o riusa quello esistente, o ricrea quello rotto) e verifica che sia isolato e abbia pip;
 4. installa le dipendenze e controlla che si importino;
