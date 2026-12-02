@@ -1,17 +1,24 @@
 """
-Export a campaign to Gophish-importable artefacts (no sending).
+Gophish payload builders, file export and live push helpers.
 
-This writes JSON that mirrors the Gophish REST objects (e-mail templates,
-landing page, target groups and campaign definitions) plus human-readable
-HTML/text previews and a README. Nothing here contacts Gophish or any mail
-server: the files are for you to review and, if you choose, import into your
-own authorised Gophish instance.
+The functions here build the JSON objects that mirror the Gophish REST API
+(e-mail templates, landing page, target groups and campaign definitions). They
+are used both by `export_gophish` (write the objects to files you can import by
+hand) and by `omomorfinder.phishing.gophish_api` (push them to a running
+Gophish over its API). Keeping the payloads in one place means the files you
+review are exactly what gets pushed.
 
-Note on safety: the landing page is exported with ``capture_credentials`` and
-``capture_passwords`` set to false, because an awareness exercise never needs
-to store real passwords. The campaign definitions reference a sending profile
-named ``CONFIGURE-BEFORE-USE`` that OmomorFinder does not create - you would
-have to set one up yourself before any real send, which is outside this tool.
+Naming is deterministic so a campaign object can reference its template, page
+and group by name:
+
+    page     "<campaign> - awareness"
+    template "<campaign> - <segment>"
+    group    "<campaign> - <segment> targets"
+    campaign "<campaign> - <segment>"
+
+Safety: the landing page is always built with ``capture_credentials`` and
+``capture_passwords`` set to false - an awareness exercise never needs to store
+a real password. Nothing in this module sends e-mail.
 """
 
 from __future__ import annotations
@@ -20,9 +27,13 @@ import json
 import re
 from pathlib import Path
 
-from .models import Campaign, Recipient
+from .models import Campaign, GeneratedEmail, Recipient
 
 _SAFE = re.compile(r"[^a-z0-9]+")
+
+# Sending-profile name used in the exported (file) campaign definitions; the
+# user must create a real one in Gophish before any send.
+PLACEHOLDER_SMTP = "CONFIGURE-BEFORE-USE"
 
 
 def _slug(text: str) -> str:
@@ -37,9 +48,47 @@ def _slug(text: str) -> str:
     return _SAFE.sub("-", text.lower()).strip("-") or "segment"
 
 
-def _targets(emails: list[str], recipients: list[Recipient]) -> list[dict[str, str]]:
+def page_name(campaign: Campaign) -> str:
     """
-    Build Gophish target entries for the given addresses.
+    Gophish landing-page name for a campaign.
+
+    Args:
+        campaign (Campaign): The campaign.
+    Returns:
+        str: The landing-page name.
+    """
+    return f"{campaign.name} - awareness"
+
+
+def template_name(campaign: Campaign, email: GeneratedEmail) -> str:
+    """
+    Gophish e-mail-template name for one segment.
+
+    Args:
+        campaign (Campaign): The campaign.
+        email (GeneratedEmail): The segment's e-mail.
+    Returns:
+        str: The template name.
+    """
+    return f"{campaign.name} - {email.segment}"
+
+
+def group_name(campaign: Campaign, email: GeneratedEmail) -> str:
+    """
+    Gophish target-group name for one segment.
+
+    Args:
+        campaign (Campaign): The campaign.
+        email (GeneratedEmail): The segment's e-mail.
+    Returns:
+        str: The group name.
+    """
+    return f"{campaign.name} - {email.segment} targets"
+
+
+def gophish_targets(emails: list[str], recipients: list[Recipient]) -> list[dict[str, str]]:
+    """
+    Build Gophish target entries for a segment's addresses.
 
     Args:
         emails (list[str]): Addresses in this segment.
@@ -60,6 +109,88 @@ def _targets(emails: list[str], recipients: list[Recipient]) -> list[dict[str, s
     return targets
 
 
+def template_payload(campaign: Campaign, email: GeneratedEmail) -> dict:
+    """
+    Build the Gophish e-mail-template object for one segment.
+
+    Args:
+        campaign (Campaign): The campaign.
+        email (GeneratedEmail): The segment's generated e-mail.
+    Returns:
+        dict: A Gophish `/api/templates/` object.
+    """
+    return {
+        "name": template_name(campaign, email),
+        "subject": email.gophish_subject,
+        "html": email.gophish_html,
+        "text": email.body_text,
+        "attachments": [],
+    }
+
+
+def page_payload(campaign: Campaign) -> dict:
+    """
+    Build the Gophish landing-page object (no credential capture).
+
+    Args:
+        campaign (Campaign): The campaign.
+    Returns:
+        dict: A Gophish `/api/pages/` object.
+    """
+    return {
+        "name": page_name(campaign),
+        "html": campaign.landing_html,
+        "capture_credentials": False,
+        "capture_passwords": False,
+        "redirect_url": "",
+    }
+
+
+def group_payload(campaign: Campaign, email: GeneratedEmail,
+                  recipients: list[Recipient]) -> dict:
+    """
+    Build the Gophish target-group object for one segment.
+
+    Args:
+        campaign (Campaign): The campaign.
+        email (GeneratedEmail): The segment's e-mail.
+        recipients (list[Recipient]): All recipients (for names).
+    Returns:
+        dict: A Gophish `/api/groups/` object.
+    """
+    return {"name": group_name(campaign, email),
+            "targets": gophish_targets(email.recipients, recipients)}
+
+
+def campaign_payload(campaign: Campaign, email: GeneratedEmail, *, smtp_name: str,
+                     url: str, launch_date: str = "") -> dict:
+    """
+    Build the Gophish campaign object for one segment.
+
+    Creating this object via the API *launches* the campaign (Gophish sends the
+    e-mails), so it is only ever posted on an explicit, confirmed request.
+
+    Args:
+        campaign (Campaign): The campaign.
+        email (GeneratedEmail): The segment's e-mail.
+        smtp_name (str): Name of the Gophish sending profile (SMTP) to use.
+        url (str): Base URL where the phishing server is reachable by victims
+            (e.g. "http://192.0.2.10" or "http://lookalike.example").
+        launch_date (str): ISO launch time; empty means immediately.
+    Returns:
+        dict: A Gophish `/api/campaigns/` object.
+    """
+    return {
+        "name": template_name(campaign, email),
+        "template": {"name": template_name(campaign, email)},
+        "page": {"name": page_name(campaign)},
+        "smtp": {"name": smtp_name},
+        "url": url,
+        "launch_date": launch_date,
+        "groups": [{"name": group_name(campaign, email)}],
+    }
+
+
 def _write(path: Path, data: object) -> str:
     """
     Write a JSON file with UTF-8 and LF newlines.
@@ -75,9 +206,23 @@ def _write(path: Path, data: object) -> str:
     return str(path)
 
 
+def _write_text(path: Path, text: str) -> str:
+    """
+    Write a UTF-8 text/HTML file with LF newlines.
+
+    Args:
+        path (Path): Destination file.
+        text (str): Contents.
+    Returns:
+        str: The path, as a string.
+    """
+    path.write_text(text, encoding="utf-8", newline="\n")
+    return str(path)
+
+
 def _readme(campaign: Campaign) -> str:
     """
-    Build the README text that accompanies the export.
+    Build the README text that accompanies the file export.
 
     Args:
         campaign (Campaign): The campaign.
@@ -98,9 +243,10 @@ def _readme(campaign: Campaign) -> str:
         "  campaigns.json        campaign definitions linking template+page+group\n"
         "  previews/             the e-mail bodies as .html and .txt for review\n"
         "  landing.html          the landing page, standalone\n\n"
-        "To use with your own authorised Gophish instance you must still create a\n"
-        "Sending Profile (SMTP) yourself - the campaigns reference one named\n"
-        "'CONFIGURE-BEFORE-USE'. OmomorFinder never sends e-mail.\n"
+        "You can import these by hand in Gophish, or let OmomorFinder push them for\n"
+        f"you with 'omomorfinder campaign ... --push'. The campaigns reference a sending\n"
+        f"profile named '{PLACEHOLDER_SMTP}': create a real SMTP profile in Gophish\n"
+        "before launching. OmomorFinder never sends e-mail itself.\n"
     )
 
 
@@ -120,60 +266,21 @@ def export_gophish(campaign: Campaign, recipients: list[Recipient], out_dir: Pat
     previews.mkdir(exist_ok=True)
     written: list[str] = []
 
-    templates: list[dict] = []
-    groups: list[dict] = []
-    campaigns: list[dict] = []
+    templates = [template_payload(campaign, e) for e in campaign.emails]
+    groups = [group_payload(campaign, e, recipients) for e in campaign.emails]
+    campaigns = [campaign_payload(campaign, e, smtp_name=PLACEHOLDER_SMTP,
+                                  url=f"http://{e.spoof_domain}") for e in campaign.emails]
 
     for email in campaign.emails:
         slug = _slug(email.segment)
-        tpl_name = f"{campaign.name} - {email.segment}"
-        grp_name = f"{campaign.name} - {email.segment} targets"
-        templates.append({
-            "name": tpl_name,
-            "subject": email.gophish_subject,
-            "html": email.gophish_html,
-            "text": email.body_text,
-            "attachments": [],
-        })
-        groups.append({"name": grp_name, "targets": _targets(email.recipients, recipients)})
-        campaigns.append({
-            "name": tpl_name,
-            "template": {"name": tpl_name},
-            "page": {"name": f"{campaign.name} - awareness"},
-            "smtp": {"name": "CONFIGURE-BEFORE-USE"},
-            "url": f"http://{email.spoof_domain}",
-            "launch_date": "",
-            "groups": [{"name": grp_name}],
-        })
         written.append(_write_text(previews / f"{slug}.html", email.body_html))
         written.append(_write_text(previews / f"{slug}.txt",
                                    f"From: {email.sender}\nSubject: {email.subject}\n\n{email.body_text}\n"))
 
-    page = {
-        "name": f"{campaign.name} - awareness",
-        "html": campaign.landing_html,
-        "capture_credentials": False,
-        "capture_passwords": False,
-        "redirect_url": "",
-    }
     written.append(_write(out_dir / "email_templates.json", templates))
-    written.append(_write(out_dir / "landing_page.json", page))
+    written.append(_write(out_dir / "landing_page.json", page_payload(campaign)))
     written.append(_write(out_dir / "groups.json", groups))
     written.append(_write(out_dir / "campaigns.json", campaigns))
     written.append(_write_text(out_dir / "landing.html", campaign.landing_html))
     written.append(_write_text(out_dir / "README.txt", _readme(campaign)))
     return written
-
-
-def _write_text(path: Path, text: str) -> str:
-    """
-    Write a UTF-8 text/HTML file with LF newlines.
-
-    Args:
-        path (Path): Destination file.
-        text (str): Contents.
-    Returns:
-        str: The path, as a string.
-    """
-    path.write_text(text, encoding="utf-8", newline="\n")
-    return str(path)

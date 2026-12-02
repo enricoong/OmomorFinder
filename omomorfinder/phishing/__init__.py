@@ -18,7 +18,8 @@ Modules:
     recipients.py   parse the recipient list (plain e-mails or CSV)
     campaign.py     build the campaign: segment recipients, fill templates
     landing.py      generate the awareness / lookalike landing page HTML
-    gophish.py      export Gophish-importable JSON + HTML previews (no sending)
+    gophish.py      build the Gophish payloads; export them as files (no sending)
+    gophish_api.py  minimal Gophish REST client to push them to a live instance
     render.py       print the campaign plan in the terminal
     cli.py          the `omomorfinder campaign` sub-command
 """
