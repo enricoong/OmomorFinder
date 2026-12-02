@@ -44,14 +44,30 @@ variabile `PYTHON` (es. `PYTHON=python3.11 bash install.sh`).
 
 ```bash
 git clone https://github.com/enricoong/omomorfinder.git OmomorFinder && cd OmomorFinder
-bash install.sh                 # interattivo: chiede conferma prima di ogni passaggio importante
-bash install.sh --deep          # include subito i componenti --deep (screenshot, OpenCV, NLP)
-bash install.sh -y --no-deep    # non interattivo, solo profili fast/standard
+bash install.sh                 # menu: automatica, automatica + deep, manuale
+bash install.sh --auto          # automatica, senza domande (anche -y)
+bash install.sh --deep          # automatica, con i componenti --deep (screenshot, OpenCV, NLP)
+bash install.sh --manual        # chiede conferma a ogni passaggio
+bash install.sh -v --auto       # mostra anche ogni comando e il suo output
 bash install.sh --uninstall     # rimuove launcher, .venv, cache e dataset
 ```
 
+Senza opzioni l'installer elenca cosa farà e propone tre modalità:
+
+| Modalità | Cosa fa |
+|----------|---------|
+| **1 Automatica** (predefinita) | riusa `.venv` o lo crea, installa i pacchetti base (~60 MB), crea il comando `omomorfinder`, aggiorna `PATH`, scarica i dataset e crea il modello delle chiavi API, senza domande (al massimo la password di `sudo`, solo se manca il supporto venv) |
+| **2 Automatica + deep** | come la 1, più screenshot, OpenCV e NLP multilingue (~1,5 GB, alcuni minuti) |
+| **3 Manuale** | chiede conferma prima di ogni passaggio |
+
+Durante l'installazione una **barra di avanzamento** con percentuale indica il passo corrente
+(es. `███████░░░░  42%  4/7`) e le operazioni lunghe mostrano uno spinner con il tempo trascorso.
+I comandi eseguiti e il loro output finiscono in `~/.cache/omomorfinder/install.log`; se un
+passaggio fallisce, vengono mostrate le ultime righe del suo output. Con `-v` comandi e output
+compaiono anche a schermo.
+
 L'installer riconosce la famiglia dal gestore di pacchetti (`apt`, `dnf`, `pacman`, `zypper`, `apk`)
-e, in 7 passi numerati, mostra ogni comando prima di eseguirlo:
+e segue 7 passi:
 
 1. controlla sistema, famiglia e Python (≥ 3.11);
 2. verifica che `python -m venv` funzioni; se manca il supporto (tipico di Debian/Kali:
@@ -67,7 +83,7 @@ e, in 7 passi numerati, mostra ogni comando prima di eseguirlo:
 
 ```bash
 cd OmomorFinder && git pull     # scarica l'ultima versione
-bash install.sh                 # solo se è cambiato pyproject.toml (nuove dipendenze)
+bash install.sh --auto          # solo se è cambiato pyproject.toml (nuove dipendenze)
 ```
 
 `.venv`, dataset, cache e chiavi API (`~/.config/omomorfinder/.env`) non sono versionati:

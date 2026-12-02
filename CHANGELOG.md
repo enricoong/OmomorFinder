@@ -11,6 +11,14 @@ e il progetto adotta il [Semantic Versioning](https://semver.org/lang/it/):
 
 ## [Unreleased]
 
+### Changed
+- **Installer meno interattivo**: menu iniziale con modalità *automatica* (predefinita),
+  *automatica + deep* e *manuale* (il comportamento precedente), con l'elenco di ciò che verrà fatto;
+  nuove opzioni `--auto`, `--manual`, `-v`; `--deep` da solo avvia l'installazione automatica con deep.
+- Barra di avanzamento con percentuale per i 7 passi e spinner con tempo trascorso per le operazioni
+  lunghe; comandi e output in `~/.cache/omomorfinder/install.log` (a schermo con `-v`), con le ultime
+  righe mostrate in caso di errore. La password di `sudo`, se serve, viene chiesta prima del comando.
+
 ## [1.2.0] - 2026-12-02
 
 ### Added
