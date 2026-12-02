@@ -17,7 +17,8 @@ from rich.rule import Rule
 from rich.table import Table
 from rich.text import Text
 
-from .. import __version__
+from .. import __version__, mailsec
+from ..advice import build_recommendations
 from ..config import Settings
 from ..models import Candidate, TargetProfile, utcnow
 from ..pipeline import ScanResult
@@ -289,6 +290,8 @@ class ResultRenderer:
             facts.add_row("hosting", ", ".join(f"{a.isp or '?'} [{a.country or '?'}] abuse {a.score}" for a in c.abuse[:2]))
         facts.add_row("ns", ", ".join(c.dns.ns[:3]) or "-")
         facts.add_row("mx", ", ".join(c.dns.mx[:3]) or "-")
+        if c.dns.spf or c.dns.dmarc:
+            facts.add_row("mail auth", mailsec.describe(c.dns))
         if reg:
             facts.add_row("registrar", reg.registrar or "-")
             facts.add_row("registrant", reg.registrant_org or reg.registrant_name or ("redacted" if reg.privacy else "-"))
@@ -375,47 +378,11 @@ class ResultRenderer:
         Returns:
             None
         """
-        t = result.target
-        cands = result.candidates
+        colors = {"critical": "#ff2e63", "high": "#ff7b00", "medium": "#ffd000", "info": "#4cc9f0"}
         recs: list[tuple[str, str]] = []
-
-        def listing(items: list[str], n: int = 6) -> str:
-            """
-            Join the first items, with an ellipsis when truncated.
-
-            Args:
-                items (list[str]): Items.
-                n (int): Maximum items shown.
-            Returns:
-                str: Comma separated list.
-            """
-            return ", ".join(items[:n]) + (" …" if len(items) > n else "")
-
-        # domains found only because one of their subdomains abuses the brand
-        # (often shared hosting) go into the "hosts to block" list instead
-        only_sub = {c.ascii for c in cands if c.fuzzers <= {"brand-subdomain", "ct"} and "brand-subdomain" in c.fuzzers}
-        malicious = [c.domain for c in cands if c.category == "MALICIOUS" and c.ascii not in only_sub]
-        suspicious = [c.domain for c in cands if c.category == "SUSPICIOUS"]
-        brand_hosts = [sd.name for c in cands if c.category != "DEFENSIVE" for sd in c.subdomains if sd.brand]
-        mail = [c.domain for c in cands if c.registered and c.dns.mx and c.category != "DEFENSIVE"]
-        free = [c.domain for c in sorted(cands, key=lambda x: (-x.homograph, -x.lexical)) if c.category == "AVAILABLE"]
-        if malicious:
-            recs.append(("#ff2e63", f"Request takedown and block at proxy/DNS level: {listing(malicious)}"))
-        if brand_hosts:
-            recs.append(("#ff2e63", f"Block hosts impersonating the brand in a subdomain: {listing(brand_hosts)}"))
-        if suspicious:
-            recs.append(("#ff7b00", f"Monitor closely (content may switch to phishing): {listing(suspicious)}"))
-        if mail:
-            recs.append(("#ffd000", f"Add mail-enabled lookalikes to the e-mail gateway blocklist ({len(mail)}): "
-                         f"{listing(mail, 5)}"))
-        if not t.dns.dmarc or "p=none" in (t.dns.dmarc or "").lower().replace(" ", ""):
-            recs.append(("#ffd000", f"Publish an enforcing DMARC policy for {t.domain} (p=quarantine or p=reject)"))
-        if not t.dns.spf:
-            recs.append(("#ffd000", f"Publish an SPF record ending in -all for {t.domain}"))
-        if free:
-            recs.append(("#4cc9f0", f"Consider defensive registration of: {listing(free)}"))
-        if t.favicon_mmh3 is not None:
-            recs.append(("#4cc9f0", f"Hunt clones on Shodan: http.favicon.hash:{t.favicon_mmh3}"))
+        for rec in build_recommendations(result):
+            shown = ", ".join(rec.items[:6]) + (" …" if len(rec.items) > 6 else "")
+            recs.append((colors[rec.level], f"{rec.text}: {shown}" if rec.items else rec.text))
         if not recs:
             return
         self.section("RECOMMENDATIONS")
@@ -425,6 +392,47 @@ class ResultRenderer:
         for color, text in recs:
             grid.add_row(Text("▸", style=f"bold {color}"), text)
         self.console.print(Padding(grid, (1, 2, 0, 2)))
+
+    # ------------------------------------------------------- batch summary
+    def batch_summary(self, results: list[tuple[str, ScanResult | None]]) -> None:
+        """
+        One-row-per-target overview printed after a multi-domain run.
+
+        Args:
+            results (list[tuple[str, ScanResult | None]]): (target, result or
+                None when the target was rejected), in scan order.
+        Returns:
+            None
+        """
+        self.section("ALL TARGETS")
+        table = Table(box=box.SIMPLE_HEAD, header_style=f"bold {PALETTE[1]}", padding=(0, 1))
+        table.add_column("Target", no_wrap=True)
+        for name in ("Malicious", "Suspicious", "Registered", "Brand-owned"):
+            table.add_column(name, justify="right")
+        table.add_column("Top threat", overflow="fold")
+        table.add_column("Time", justify="right", style=MUTED)
+        for target, result in results:
+            if result is None:
+                table.add_row(target, "", "", "", "", Text("rejected (see above)", style="bold #ff2e63"), "")
+                continue
+            counts = Counter(c.category for c in result.candidates)
+            threats = [c for c in result.candidates if c.registered and c.category != "DEFENSIVE"]
+            top = Text("-", style=MUTED)
+            if threats:
+                best = threats[0]
+                top = Text.assemble(best.domain + "  ", score_bar(best.score, best.risk, width=8, show_risk=True))
+            mal = counts.get("MALICIOUS", 0)
+            table.add_row(
+                result.target.domain,
+                Text(str(mal), style="bold #ff2e63" if mal else MUTED),
+                str(counts.get("SUSPICIOUS", 0)),
+                str(sum(1 for c in result.candidates if c.registered)),
+                str(counts.get("DEFENSIVE", 0)),
+                top,
+                f"{result.duration:.0f}s",
+            )
+        self.console.print(Padding(table, (1, 2, 0, 2)))
+        self.console.print()
 
     # ------------------------------------------------------------ footer
     def footer(self, result: ScanResult, outputs: list[str]) -> None:

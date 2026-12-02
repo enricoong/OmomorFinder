@@ -1,7 +1,7 @@
 """
-Optional machine-readable exports of a scan: JSON (complete) and CSV (one
-row per domain). Nothing is written unless the user asks for an output
-directory with `-o/--output`.
+Optional exports of a scan: JSON (complete, machine readable), CSV (one
+row per domain) and a detailed Markdown report (`report_md`). Nothing is
+written unless the user asks for an output directory with `-o/--output`.
 """
 
 from __future__ import annotations
@@ -13,10 +13,11 @@ from pathlib import Path
 from . import __app_name__, __version__
 from .pipeline import ScanResult
 from .models import Candidate, to_jsonable
+from .report_md import write_markdown
 
 CSV_FIELDS: tuple[str, ...] = (
     "rank", "domain", "ascii", "score", "risk", "category", "lexical", "homograph", "techniques",
-    "registered", "created", "registrar", "registrant", "ips", "mx", "ns", "web_status", "final_url",
+    "registered", "created", "registrar", "registrant", "ips", "mx", "spf", "dmarc", "ns", "web_status", "final_url",
     "title", "password_form", "login_form", "brand_mentions", "logo_similarity", "favicon_match",
     "text_similarity", "semantic_similarity", "vt_malicious", "abuse_score", "feeds", "ct_certs",
     "parked", "web_filtered", "subdomains", "brand_subdomains", "wildcard_dns", "reasons",
@@ -56,7 +57,8 @@ def csv_row(rank: int, c: Candidate) -> dict[str, object]:
         "created": reg.created.date().isoformat() if reg and reg.created else "",
         "registrar": reg.registrar if reg else "",
         "registrant": (reg.registrant_org or reg.registrant_name or "") if reg else "",
-        "ips": " ".join(c.dns.ips), "mx": " ".join(c.dns.mx), "ns": " ".join(c.dns.ns),
+        "ips": " ".join(c.dns.ips), "mx": " ".join(c.dns.mx), "spf": c.dns.spf or "",
+        "dmarc": c.dns.dmarc or "", "ns": " ".join(c.dns.ns),
         "web_status": p.status if p and p.reachable else "", "final_url": p.final_url if p else "",
         "title": p.title if p else "", "password_form": bool(p and p.has_password),
         "login_form": bool(p and p.has_login_form), "brand_mentions": p.brand_mentions if p else 0,
@@ -97,7 +99,7 @@ def export(result: ScanResult, out_dir: Path, formats: set[str]) -> list[str]:
     Args:
         result (ScanResult): Scan result.
         out_dir (Path): Output directory (created if missing).
-        formats (set[str]): Any of {"json", "csv"}.
+        formats (set[str]): Any of {"json", "csv", "md"}.
     Returns:
         list[str]: Paths of the written files.
     """
@@ -109,4 +111,6 @@ def export(result: ScanResult, out_dir: Path, formats: set[str]) -> list[str]:
         written.append(str(write_json(result, base.with_suffix(".json"))))
     if "csv" in formats:
         written.append(str(write_csv(result, base.with_suffix(".csv"))))
+    if "md" in formats:
+        written.append(str(write_markdown(result, base.with_suffix(".md"))))
     return written

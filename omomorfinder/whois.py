@@ -235,6 +235,9 @@ class WhoisClient:
         cached = self.cache.get_json("whois", key)
         if cached is not None:
             return cached
+        if self.budget <= 0:  # WHOIS disabled (--skip whois / --whois-limit 0): no traffic at all
+            self.skipped += 1
+            return None
         if not await self.reachable(server):
             return None
         if self._queries.get(server, 0) >= self.budget:

@@ -15,6 +15,7 @@ import re
 from datetime import timedelta
 
 from .content import host_of, parking_nameservers, same_site
+from .mailsec import dmarc_policy, mail_locked, spf_allows_sending
 from .models import Candidate, ScoreItem, TargetProfile, utcnow
 from .tlscert import name_covers
 
@@ -257,6 +258,15 @@ class Scorer:
                 add("infra", "mail server configured (spoofing / BEC capable)", 10)
                 if page is not None and not page.reachable:
                     add("infra", "mail-only domain (no website)", 4)
+            sends = spf_allows_sending(c.dns.spf)
+            if mail_locked(c.dns):
+                add("infra", "mail locked down (no MX, SPF -all, DMARC reject): typical of protected domains", -6)
+            elif sends:
+                add("infra", "SPF authorises mail senders: ready to send e-mail", 6)
+                if dmarc_policy(c.dns.dmarc) in ("quarantine", "reject"):
+                    add("infra", "DMARC published: its e-mail passes receiver checks", 2)
+            elif sends is False:
+                add("infra", "SPF forbids sending mail (v=spf1 -all)", -4)
             if c.max_abuse >= 75:
                 add("infra", f"hosting IP abuse score {c.max_abuse}", 12)
             elif c.max_abuse >= 25:

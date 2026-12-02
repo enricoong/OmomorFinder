@@ -183,7 +183,7 @@ class ScanContext:
         cache = Cache(CACHE_DIR / "cache.db", enabled=settings.use_cache)
         http = HttpClient(settings, cache)
         resources = ResourceManager(http, DATA_DIR)
-        return cls(
+        ctx = cls(
             settings=settings, reporter=reporter, out_dir=out_dir, cache=cache, http=http,
             resources=resources, dns=DnsResolver(settings, cache),
             registry=RegistrationLookup(http, cache, resources, settings.whois_limit),
@@ -191,6 +191,11 @@ class ScanContext:
             vt=VirusTotalClient(http, settings), abuse=AbuseIpdbClient(http, settings),
             ct=CertTransparency(http), urlscan=UrlscanClient(http, settings),
         )
+        # --skip: the clients exist but never send a request
+        for name, client in (("vt", ctx.vt), ("abuseipdb", ctx.abuse), ("urlscan", ctx.urlscan)):
+            if name in settings.skip:
+                client.disabled_reason = f"skipped (--skip {name})"
+        return ctx
 
     async def close(self) -> None:
         """

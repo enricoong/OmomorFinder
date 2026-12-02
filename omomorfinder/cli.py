@@ -24,10 +24,10 @@ from rich.prompt import Confirm
 
 from . import __app_name__, __version__
 from .cache import Cache
-from .config import CACHE_DIR, DATA_DIR, Settings, load_dotenv_files
+from .config import CACHE_DIR, DATA_DIR, SKIPPABLE, Settings, load_dotenv_files
 from .generator import DomainGenerator
 from .models import to_jsonable
-from .pipeline import InputError, Scanner, validate_domain
+from .pipeline import InputError, Scanner, ScanResult, validate_domain
 from .report import export
 from .ui import LiveReporter, ResultRenderer, SilentReporter
 
@@ -36,7 +36,9 @@ examples:
   omomorfinder example.com
   omomorfinder example.it --deep --detail 10
   omomorfinder example.com --fast --tlds all
-  omomorfinder example.com --all -o results        (every domain + JSON/CSV export)
+  omomorfinder example.com --all -o results        (every domain + JSON/CSV/Markdown report)
+  omomorfinder example.com --skip vt               (no VirusTotal even with the key: faster)
+  omomorfinder example.com example.it -f more.txt  (several domains, one after the other)
   omomorfinder example.com --proxy socks5://127.0.0.1:9050 --resolvers 1.1.1.1,9.9.9.9
   omomorfinder --setup
 
@@ -61,6 +63,27 @@ def domain_arg(value: str) -> str:
         return validate_domain(value)
     except InputError as exc:
         raise argparse.ArgumentTypeError(str(exc)) from exc
+
+
+def parse_skip(value: str | None) -> set[str]:
+    """
+    Parse the --skip option.
+
+    Args:
+        value (str | None): Comma separated service names.
+    Returns:
+        set[str]: Services to skip (keys of `SKIPPABLE`).
+    Raises:
+        SystemExit: On an unknown service name.
+    """
+    wanted = {part.strip().lower() for part in (value or "").split(",") if part.strip()}
+    aliases = {"virustotal": "vt", "abuse": "abuseipdb", "crtsh": "ct", "crt.sh": "ct"}
+    wanted = {aliases.get(w, w) for w in wanted}
+    unknown = wanted - set(SKIPPABLE)
+    if unknown:
+        raise SystemExit(f"--skip: unknown service(s) {', '.join(sorted(unknown))} "
+                         f"(choose from: {', '.join(SKIPPABLE)})")
+    return wanted
 
 
 def parse_trusted(value: str | None) -> list[str]:
@@ -107,7 +130,10 @@ def build_parser() -> argparse.ArgumentParser:
                     "and rate how dangerous each one is (phishing, spoofing, competitors), explaining why.",
         epilog=EXAMPLES, formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.add_argument("target", nargs="?", type=domain_arg, help="company domain, e.g. example.com (not a URL)")
+    p.add_argument("target", nargs="*", type=domain_arg,
+                   help="company domain(s), e.g. example.com (not a URL); several are scanned one after the other")
+    p.add_argument("-f", "--file", metavar="FILE",
+                   help="also scan the domains listed in FILE (one per line, '#' starts a comment)")
 
     prof = p.add_argument_group("profile")
     mx = prof.add_mutually_exclusive_group()
@@ -136,7 +162,10 @@ def build_parser() -> argparse.ArgumentParser:
     net.add_argument("--timeout", type=float, default=12.0, metavar="SEC", help="HTTP timeout (12)")
     net.add_argument("--proxy", metavar="URL", help="HTTP/SOCKS proxy for web requests (Tor, Burp)")
     net.add_argument("--user-agent", metavar="UA", help="override the User-Agent header")
-    net.add_argument("--no-ct", action="store_true", help="skip Certificate Transparency (crt.sh)")
+    net.add_argument("--no-ct", action="store_true", help="skip Certificate Transparency (same as --skip ct)")
+    net.add_argument("--skip", metavar="LIST",
+                     help="external services not to contact, even with an API key: "
+                          + ", ".join(SKIPPABLE) + " (e.g. --skip vt for a much faster scan)")
     net.add_argument("--vt-limit", type=int, default=25, metavar="N", help="max domains sent to VirusTotal (25)")
     net.add_argument("--abuse-limit", type=int, default=80, metavar="N", help="max IPs sent to AbuseIPDB (80)")
     net.add_argument("--whois-limit", type=int, default=40, metavar="N",
@@ -152,9 +181,10 @@ def build_parser() -> argparse.ArgumentParser:
     out.add_argument("--detail", type=int, default=5, metavar="N", help="detail cards for the top N threats (5)")
     out.add_argument("--no-activity", action="store_true", help="hide the live commands panel")
     out.add_argument("-o", "--output", type=Path, default=None, metavar="DIR",
-                     help="also export the results to DIR (nothing is written without it)")
-    out.add_argument("--format", default="json,csv", metavar="LIST",
-                     help="export formats used with -o: json,csv (default both)")
+                     help="also save the results to DIR: JSON, CSV and a detailed Markdown report "
+                          "(nothing is written without it)")
+    out.add_argument("--format", default="json,csv,md", metavar="LIST",
+                     help="export formats used with -o: json, csv, md (detailed report); default all three")
     out.add_argument("--json", action="store_true", help="print the JSON result on stdout (no UI)")
     out.add_argument("-q", "--quiet", action="store_true", help="no progress output")
     out.add_argument("--no-color", action="store_true", help="disable colours")
@@ -200,10 +230,14 @@ def settings_from_args(args: argparse.Namespace) -> Settings:
     s.proxy = args.proxy
     if args.user_agent:
         s.user_agent = args.user_agent
-    s.ct_enabled = not args.no_ct
+    s.skip = parse_skip(args.skip)
+    if args.no_ct:
+        s.skip.add("ct")
+    s.ct_enabled = "ct" not in s.skip
     s.vt_limit = max(0, args.vt_limit)
     s.abuse_limit = max(0, args.abuse_limit)
-    s.whois_limit = max(0, args.whois_limit)
+    # --skip whois: cached answers are still used, no new port-43 query
+    s.whois_limit = 0 if "whois" in s.skip else max(0, args.whois_limit)
     s.use_cache = not args.no_cache
     s.load_api_keys()
     s.build_rate_rules()
@@ -280,40 +314,74 @@ async def run_setup(console: Console, assume_yes: bool) -> int:
     return 0
 
 
-async def run_scan(args: argparse.Namespace, console: Console) -> int:
+def collect_targets(args: argparse.Namespace) -> list[str]:
     """
-    Run a full scan and render/export the results.
+    Gather the domains to scan from the command line and from --file.
+
+    Args:
+        args (argparse.Namespace): Parsed arguments (targets already validated).
+    Returns:
+        list[str]: Validated domains, duplicates removed, order preserved.
+    Raises:
+        SystemExit: When the file cannot be read or contains invalid lines
+            (every bad line is listed, nothing is scanned).
+    """
+    targets = list(args.target or [])
+    if args.file:
+        try:
+            lines = Path(args.file).expanduser().read_text(encoding="utf-8").splitlines()
+        except OSError as exc:
+            raise SystemExit(f"--file: cannot read {args.file}: {exc.strerror}") from exc
+        errors: list[str] = []
+        for number, line in enumerate(lines, 1):
+            item = line.split("#", 1)[0].strip()
+            if not item:
+                continue
+            try:
+                targets.append(validate_domain(item))
+            except InputError as exc:
+                errors.append(f"  line {number}: {item!r}: {exc}")
+        if errors:
+            raise SystemExit(f"--file {args.file}: invalid entries, nothing was scanned\n" + "\n".join(errors))
+    return list(dict.fromkeys(targets))
+
+
+async def scan_one(args: argparse.Namespace, console: Console, settings: Settings, target: str,
+                   renderer: ResultRenderer, live: LiveReporter) -> ScanResult | None:
+    """
+    Scan one domain, export the requested files and print its report.
 
     Args:
         args (argparse.Namespace): Parsed arguments.
         console (Console): Rich console.
+        settings (Settings): Scan configuration (shared by every target).
+        target (str): Validated domain.
+        renderer (ResultRenderer): Terminal renderer.
+        live (LiveReporter): Progress display.
     Returns:
-        int: Process exit code (0 ok, 2 invalid input).
+        ScanResult | None: Result, or None when the domain was rejected.
     """
-    settings = settings_from_args(args)
     headless = args.json or args.quiet
-    renderer = ResultRenderer(console)
-    live = LiveReporter(console, quiet=headless, show_activity=not args.no_activity)
     reporter = SilentReporter() if headless else live
-    if not headless:
-        renderer.banner(settings)
     work_dir = args.output or (CACHE_DIR / "screenshots-tmp")  # deep-mode screenshots only
     scanner = Scanner(settings, reporter, work_dir)
     try:
         if headless:
-            result = await scanner.run(args.target)
+            result = await scanner.run(target)
         else:
             with live.live():
-                result = await scanner.run(args.target)
+                result = await scanner.run(target)
     except InputError as exc:
-        console.print(f"[bold #ff2e63]✗[/] {exc}")
-        return 2
+        console.print(f"[bold #ff2e63]✗[/] {target}: {exc}")
+        return None
 
-    formats = {f.strip().lower() for f in args.format.split(",")} & {"json", "csv"}
+    formats = {f.strip().lower() for f in args.format.split(",")} & {"json", "csv", "md"}
     outputs = export(result, args.output, formats) if args.output and formats else []
-    if args.json:
-        sys.stdout.write(json.dumps(to_jsonable(result), ensure_ascii=False, indent=2) + "\n")
-        return 0
+    if headless:
+        if args.quiet and outputs:
+            for path in outputs:
+                console.print(path)
+        return result
     renderer.target(result.target)
     renderer.services(result.services)
     renderer.summary(result)
@@ -322,7 +390,42 @@ async def run_scan(args: argparse.Namespace, console: Console) -> int:
     renderer.details(threats[: max(0, args.detail)])
     renderer.recommendations(result)
     renderer.footer(result, outputs)
-    return 0
+    return result
+
+
+async def run_scan(args: argparse.Namespace, console: Console) -> int:
+    """
+    Scan every requested domain, one after the other, and report.
+
+    Targets run sequentially on purpose: in parallel they would multiply
+    the request rate towards the shared services (RDAP, crt.sh, APIs).
+
+    Args:
+        args (argparse.Namespace): Parsed arguments.
+        console (Console): Rich console.
+    Returns:
+        int: Process exit code (0 ok, 2 when no target could be scanned).
+    """
+    targets = collect_targets(args)
+    settings = settings_from_args(args)
+    headless = args.json or args.quiet
+    renderer = ResultRenderer(console)
+    live = LiveReporter(console, quiet=headless, show_activity=not args.no_activity)
+    if not headless:
+        renderer.banner(settings)
+    results: list[tuple[str, ScanResult | None]] = []
+    for index, target in enumerate(targets, 1):
+        if len(targets) > 1 and not headless:
+            renderer.section(f"TARGET {index}/{len(targets)}  ·  {target}")
+        results.append((target, await scan_one(args, console, settings, target, renderer, live)))
+    done = [r for _, r in results if r is not None]
+    if args.json:
+        payload = [to_jsonable(r) for r in done]
+        data = payload[0] if len(targets) == 1 and payload else payload
+        sys.stdout.write(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+    elif len(targets) > 1 and not args.quiet:
+        renderer.batch_summary(results)
+    return 0 if done else 2
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -350,7 +453,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.setup:
         return asyncio.run(run_setup(console, args.yes))
-    if not args.target:
+    if not args.target and not args.file:
         build_parser().print_help()
         return 1
     try:

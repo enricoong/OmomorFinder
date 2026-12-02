@@ -11,7 +11,25 @@ e il progetto adotta il [Semantic Versioning](https://semver.org/lang/it/):
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-02
+
+### Added
+- Opzione `--skip vt,abuseipdb,urlscan,ct,whois`: esclude servizi esterni anche con la chiave API
+  configurata (stato `off: skipped` nella riga dei servizi; con `whois` nessuna connessione alla porta 43).
+- **Postura e-mail dei lookalike**: SPF e DMARC di ogni dominio registrato (in parallelo
+  all'arricchimento); punti per SPF che autorizza mittenti e DMARC pubblicato, punti in meno per
+  `v=spf1 -all` e per i domini "blindati"; riga *mail auth* nelle schede; il suggerimento per il
+  gateway e-mail include i domini con SPF anche senza MX.
+- **Più domini per esecuzione**: più argomenti e/o `-f FILE`, analizzati uno alla volta, con
+  tabella riassuntiva finale; righe non valide del file segnalate prima di iniziare.
+- **Report dettagliato in Markdown** (`.md`) salvato con `-o` insieme a JSON e CSV: tutte le minacce
+  con dati osservati e scomposizione del punteggio, domini del brand con la prova, lookalike liberi e
+  raccomandazioni complete; testo dei siti analizzati reso innocuo.
+- Colonne `spf` e `dmarc` nel CSV.
+
 ### Changed
+- `--format` ha come predefinito `json,csv,md`; con `--json` e più domini viene stampata una lista.
+- Le raccomandazioni sono calcolate in un modulo condiviso (`advice.py`) da terminale e report.
 - **Installer meno interattivo**: menu iniziale con modalità *automatica* (predefinita),
   *automatica + deep* e *manuale* (il comportamento precedente), con l'elenco di ciò che verrà fatto;
   nuove opzioni `--auto`, `--manual`, `-v`; `--deep` da solo avvia l'installazione automatica con deep.

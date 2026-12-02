@@ -104,7 +104,7 @@ famiglie va fatto a mano (se uno screenshot fallisce, l'errore di Playwright ind
 ### Alternativa: pipx
 
 ```bash
-pipx install "git+https://github.com/enricoong/omomorfinder.git@v1.2.0"
+pipx install "git+https://github.com/enricoong/omomorfinder.git@v1.3.0"
 pipx install "omomorfinder[deep] @ git+https://github.com/enricoong/omomorfinder.git"
 omomorfinder --setup
 ```
@@ -135,11 +135,34 @@ omomorfinder example.com                    # profilo standard
 omomorfinder example.it --deep --detail 10  # analisi completa con screenshot
 omomorfinder example.com --fast --tlds all  # solo generazione + DNS, tutti i TLD IANA
 omomorfinder example.com --all              # mostra la pericolosità di OGNI dominio analizzato
-omomorfinder example.com -o risultati       # salva anche JSON + CSV
+omomorfinder example.com -o risultati       # salva JSON, CSV e il report dettagliato (.md)
+omomorfinder example.com --skip vt          # senza VirusTotal anche con la chiave: molto più veloce
+omomorfinder example.com example.it         # più domini, uno dopo l'altro, con riepilogo finale
+omomorfinder -f domini.txt -o risultati     # domini da file (uno per riga, '#' per i commenti)
 omomorfinder example.com --no-activity      # nasconde il pannello dei comandi in esecuzione
 omomorfinder example.com --trusted example.it,example.de   # domini che sai essere dell'azienda
 omomorfinder --help
 ```
+
+**Escludere servizi esterni.** `--skip` accetta `vt`, `abuseipdb`, `urlscan`, `ct`, `whois`
+(separati da virgola): il servizio non viene contattato anche se la chiave API è configurata, e la
+riga dei servizi lo indica come `off: skipped`. VirusTotal è il più lento (quota gratuita di 4
+richieste al minuto): `--skip vt` accorcia la scansione di diversi minuti; in alternativa
+`--vt-limit N` lo usa solo sui N domini più pericolosi.
+
+**Più domini.** Si possono indicare più domini e/o un file con `-f`; vengono analizzati **uno alla
+volta** (in parallelo moltiplicherebbero le richieste verso gli stessi servizi) e alla fine una
+tabella riassume, per ciascuno, domini malevoli, sospetti, registrati, del brand e la minaccia
+principale. Se il file contiene righe non valide, vengono elencate tutte e non parte nessuna scansione.
+
+**Report dettagliato.** Con `-o CARTELLA` vengono salvati, per ogni dominio analizzato:
+`<dominio>-<data>.json` (dati completi), `.csv` (una riga per dominio) e **`.md`**, un report in
+Markdown leggibile con qualsiasi editor e ben impaginato su GitHub: target, servizi, riepilogo per
+categoria e livello, tabella delle minacce, **scheda completa di ogni minaccia** (dati osservati e
+scomposizione del punteggio), domini del brand con la prova di proprietà, lookalike liberi e
+raccomandazioni con gli elenchi completi. Il testo che proviene dai siti analizzati (titoli, URL) è
+reso innocuo, così una pagina malevola non può inserire link o HTML nel report.
+`--format md` salva solo il report.
 
 L'input deve essere un dominio: `https://...`, percorsi, porte, indirizzi IP e TLD inesistenti
 vengono rifiutati con un messaggio chiaro. Un host (`login.example.com`) viene ridotto al suo
@@ -154,7 +177,14 @@ Nell'output finale ogni dominio ha:
 - la colonna **Why** con i motivi principali (es. `+35 listed in OpenPhish`,
   `+20 brand used in subdomain poste.it.verifica-conto.com`);
 - nelle schede di dettaglio, la scomposizione completa del punteggio, i sottodomini trovati
-  e i dati osservati (IP, NS, MX, registrar, pagina, logo).
+  e i dati osservati (IP, NS, MX, SPF/DMARC, registrar, pagina, logo).
+
+**Posta elettronica dei lookalike.** Un record MX dice solo che il dominio *riceve* posta; per
+lo spoofing conta la capacità di *inviarla*. Per ogni lookalike registrato vengono letti SPF e
+DMARC: un SPF che autorizza mittenti (`include:`, `ip4:`, `mx`...) aggiunge punti ("ready to send
+e-mail"), un DMARC pubblicato ancora un po' (la posta passa i controlli dei destinatari); al
+contrario `v=spf1 -all` toglie punti e un dominio "blindato" (nessun MX, SPF `-all`, DMARC
+`p=reject`), tipico delle registrazioni difensive, ne toglie di più.
 
 ## Domini del brand (siti nazionali ufficiali)
 

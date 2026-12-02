@@ -117,6 +117,7 @@ class Settings:
         use_cache (bool): Read from the persistent cache.
         include_mixed_script (bool): Keep mixed-script IDN candidates.
         trusted (list[str]): ASCII domains declared as owned by the brand.
+        skip (set[str]): External services not to contact (see SKIPPABLE).
         user_agent (str): User-Agent header.
         proxy (str | None): Optional HTTP/SOCKS proxy URL for web requests
             (e.g. "socks5://127.0.0.1:9050" for Tor, or Burp).
@@ -145,6 +146,7 @@ class Settings:
     use_cache: bool = True
     include_mixed_script: bool = False
     trusted: list[str] = field(default_factory=list)
+    skip: set[str] = field(default_factory=set)
     user_agent: str = USER_AGENT
     proxy: str | None = None
     vt_api_key: str | None = None
@@ -213,6 +215,15 @@ class Settings:
             "www.unicode.org": RateRule(1.0, 0.3, 1),
         }
 
+
+# External services that --skip can exclude -> name shown in the UI.
+SKIPPABLE: dict[str, str] = {
+    "vt": "VirusTotal",
+    "abuseipdb": "AbuseIPDB",
+    "urlscan": "urlscan.io",
+    "ct": "crt.sh",
+    "whois": "WHOIS",
+}
 
 # Default politeness for any host without a specific rule.
 DEFAULT_RATE = RateRule(min_interval=0.35, jitter=0.35, concurrency=3)

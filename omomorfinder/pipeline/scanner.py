@@ -3,7 +3,7 @@ Scan orchestrator: chains the stages of the funnel.
 
     datasets -> [target profile | generation (thread) | CT download]
       -> DNS sweep -> [enrichment (RDAP/WHOIS, web, logos) | subdomains |
-                       AbuseIPDB | VirusTotal worker]
+                       SPF/DMARC | AbuseIPDB | VirusTotal worker]
       -> NLP -> screenshots (deep) -> final score
 
 Stages in brackets run at the same time: each one only needs data that is
@@ -25,7 +25,7 @@ import asyncio
 import time
 from pathlib import Path
 
-from ..config import Settings
+from ..config import SKIPPABLE, Settings
 from ..models import utcnow
 from ..scoring import Scorer
 from .analysis import screenshot_diff, text_similarity
@@ -33,6 +33,7 @@ from .context import Reporter, ScanContext, ScanResult
 from .discovery import fetch_ct, generate_candidates, merge_ct
 from .dns_sweep import dns_sweep
 from .enrichment import enrich
+from .mail import mail_posture
 from .reputation import VirusTotalWorker, check_abuse
 from .subdomains import analyse_subdomains, refresh_from_ct
 from .target import prepare_target, profile_target, sync_datasets
@@ -110,6 +111,7 @@ class Scanner:
                         enrich(ctx, target, live, ready),
                         analyse_subdomains(ctx, target, resolved),  # needs DNS only
                         check_abuse(ctx, resolved),                  # needs DNS only
+                        mail_posture(ctx, resolved),                 # needs DNS only
                     )
                     registered = [c for c in live if c.registered]
                     if s.deep:  # per-domain CT searches made during enrichment
@@ -194,6 +196,9 @@ class Scanner:
             "RDAP": "off: fast profile" if s.fast else "on",
             "WHOIS": "off: fast profile" if s.fast else ctx.registry.status(),
         }
+        for key, name in SKIPPABLE.items():
+            if key in s.skip:
+                status[name] = f"off: skipped (--skip {key})"
         if s.deep:
             status["Screenshots"] = "on" if ctx.screens and not ctx.screens.error else \
                 f"off: {ctx.screens.error if ctx.screens else 'no online candidates'}"
