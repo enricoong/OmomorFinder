@@ -203,13 +203,129 @@ def parse_rdap(data: dict[str, Any], server: str) -> RegistrationInfo:
     return info
 
 
+# WHOIS sections listing name servers, one per line ("nameservers:" + indented hosts).
+_NS_SECTIONS = ("nameserver", "name server", "dns")
+# Generic keys inside a "Registrant" section, renamed to the flat-format keys.
+_REGISTRANT_SECTION_KEYS = {
+    "organization": "registrant organization", "organisation": "registrant organization",
+    "name": "registrant name", "country": "registrant country",
+}
+
+
+def _ns_host(value: str) -> str:
+    """
+    Name server hostname from a WHOIS value ("ns1.example.com 192.0.2.1").
+
+    Args:
+        value (str): Raw value.
+    Returns:
+        str: Lower-case hostname without the trailing dot.
+    """
+    return value.split()[0].lower().rstrip(".")
+
+
+def _whois_fields(text: str, nameservers: set[str]):
+    """
+    Walk a WHOIS answer and yield normalised (key, value) pairs.
+
+    Handles both layouts found in the wild: flat "Key: value" lines and
+    sectioned blocks ("Registrant" followed by indented "Name: ..." lines,
+    as in .it / .uk / .eu). Name servers listed one per line inside a
+    section are added to `nameservers` directly.
+
+    Args:
+        text (str): Raw WHOIS response.
+        nameservers (set[str]): Collected name servers (updated in place).
+    Yields:
+        tuple[str, str]: Lower-case key (flat-format name) and value.
+    """
+    section = ""
+    for raw in text.splitlines():
+        if not raw.strip() or raw.lstrip().startswith(("%", "#")):
+            continue
+        indented = raw[:1] in (" ", "\t")
+        line = raw.strip()
+        if ":" not in line or (line.endswith(":") and not indented):
+            if not indented:  # a section title such as "Registrant" or "Nameservers:"
+                section = line.rstrip(":").strip().lower()
+            elif section.startswith(_NS_SECTIONS):  # bare host inside a name server section
+                nameservers.add(_ns_host(line))
+            continue
+        key, _, value = line.partition(":")
+        key, value = " ".join(key.lower().split()), value.strip()
+        if not value:
+            if not indented:  # "Key:" with the values on the following lines
+                section = key
+            continue
+        if indented and section:
+            if section.startswith(_NS_SECTIONS):
+                nameservers.add(_ns_host(value))
+                continue
+            if section.startswith(("admin", "tech", "billing")):
+                continue  # other contacts are not the registrant
+            if section.startswith("registrant"):
+                key = _REGISTRANT_SECTION_KEYS.get(key, key)
+            elif section.startswith("registrar") and key in ("organization", "name"):
+                key = "registrar"
+        yield key, value
+
+
+def _apply_whois_field(info: RegistrationInfo, nameservers: set[str], key: str, value: str) -> None:
+    """
+    Store one WHOIS field in the record (first value wins).
+
+    Args:
+        info (RegistrationInfo): Record (updated in place).
+        nameservers (set[str]): Collected name servers (updated in place).
+        key (str): Normalised key (see `_WHOIS_KEYS`).
+        value (str): Raw value.
+    Returns:
+        None
+    """
+    target = _WHOIS_KEYS.get(key)
+    if target in ("created", "expires", "updated"):
+        if getattr(info, target) is None:
+            setattr(info, target, parse_date(value))
+    elif target == "ns":
+        nameservers.add(_ns_host(value))
+    elif target == "status":
+        info.statuses.append(value.split()[0])
+    elif target == "registrar":
+        info.registrar = info.registrar or value
+    elif target in ("registrant_org", "registrant_name"):
+        clean, redacted = clean_contact(value)
+        info.privacy = info.privacy or redacted
+        if clean and getattr(info, target) is None:
+            setattr(info, target, clean)
+    elif target == "registrant_country":
+        info.registrant_country = info.registrant_country or value[:40]
+
+
+def _whois_registered(info: RegistrationInfo, text: str) -> bool | None:
+    """
+    Decide whether the parsed record describes a registered domain.
+
+    Args:
+        info (RegistrationInfo): Parsed record.
+        text (str): Raw answer (searched for "not found" phrases).
+    Returns:
+        bool | None: False when free, True with registration data, None when unclear.
+    """
+    free_status = any(st.lower() in ("available", "free", "no-object") for st in info.statuses)
+    has_data = bool(info.created or info.registrar or info.nameservers) or bool(info.statuses and not free_status)
+    body = "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith(("%", "#", ">>>")))
+    if free_status or (not has_data and WHOIS_NOT_FOUND.search(body)):
+        return False
+    return True if has_data else None
+
+
 def parse_whois(text: str, domain: str) -> RegistrationInfo:
     """
     Parse a raw WHOIS answer (generic key/value and sectioned formats).
 
     Args:
         text (str): Raw WHOIS response.
-        domain (str): Queried domain (sanity check).
+        domain (str): Queried domain (kept for the interface; not needed).
     Returns:
         RegistrationInfo: Parsed record; registered=False when the server
         reports the domain as free, None when rate-limited/unclear.
@@ -218,65 +334,11 @@ def parse_whois(text: str, domain: str) -> RegistrationInfo:
     if WHOIS_RATE_LIMITED.search(text) and len(text) < 600:
         info.error = "rate limited by WHOIS server"
         return info
-    body = "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith(("%", "#", ">>>")))
-    section = ""
     nameservers: set[str] = set()
-    for raw in text.splitlines():
-        if not raw.strip() or raw.lstrip().startswith(("%", "#")):
-            continue
-        indented = raw[:1] in (" ", "\t")
-        line = raw.strip()
-        if ":" not in line or line.endswith(":") and not indented:
-            if not indented:
-                section = line.rstrip(":").strip().lower()
-                continue
-            if section.startswith(("nameserver", "name server", "dns")):
-                nameservers.add(line.split()[0].lower().rstrip("."))
-            continue
-        key, _, value = line.partition(":")
-        key = " ".join(key.lower().split())
-        value = value.strip()
-        if not value:
-            if not indented:
-                section = key
-            continue
-        if indented and section:
-            if section.startswith("registrant") and key in ("organization", "organisation", "name", "country"):
-                key = {"organization": "registrant organization", "organisation": "registrant organization",
-                       "name": "registrant name", "country": "registrant country"}[key]
-            elif section.startswith("registrar") and key in ("organization", "name"):
-                key = "registrar" if key == "organization" or not info.registrar else "_skip"
-            elif section.startswith(("nameserver", "name server", "dns")):
-                nameservers.add(value.split()[0].lower().rstrip("."))
-                continue
-            elif section.startswith(("admin", "tech", "billing")):
-                continue
-        target = _WHOIS_KEYS.get(key)
-        if target is None:
-            continue
-        if target in ("created", "expires", "updated"):
-            if getattr(info, target) is None:
-                setattr(info, target, parse_date(value))
-        elif target == "ns":
-            nameservers.add(value.split()[0].lower().rstrip("."))
-        elif target == "status":
-            info.statuses.append(value.split()[0])
-        elif target == "registrar":
-            info.registrar = info.registrar or value
-        elif target in ("registrant_org", "registrant_name"):
-            clean, redacted = clean_contact(value)
-            info.privacy = info.privacy or redacted
-            if clean and getattr(info, target) is None:
-                setattr(info, target, clean)
-        elif target == "registrant_country":
-            info.registrant_country = info.registrant_country or value[:40]
+    for key, value in _whois_fields(text, nameservers):
+        _apply_whois_field(info, nameservers, key, value)
     info.nameservers = sorted(n for n in nameservers if "." in n)
-    free_status = any(st.lower() in ("available", "free", "no-object") for st in info.statuses)
-    has_data = bool(info.created or info.registrar or info.nameservers) or bool(info.statuses and not free_status)
-    if free_status or (not has_data and WHOIS_NOT_FOUND.search(body)):
-        info.registered = False
-    else:
-        info.registered = True if has_data else None
+    info.registered = _whois_registered(info, text)
     return info
 
 

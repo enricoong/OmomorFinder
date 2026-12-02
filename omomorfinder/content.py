@@ -148,6 +148,9 @@ def analyze_html(html: str, base_url: str, brand_terms: list[str], info: PageInf
     """
     Extract content signals from an HTML document into `info`.
 
+    Each group of signals has its own extractor below; the text extractor
+    runs last because it strips tags from the parsed tree.
+
     Args:
         html (str): HTML source.
         base_url (str): URL the HTML was served from (for relative links).
@@ -159,8 +162,25 @@ def analyze_html(html: str, base_url: str, brand_terms: list[str], info: PageInf
     soup = BeautifulSoup(html, _PARSER)
     page_host = host_of(base_url)
     info.title = " ".join((soup.title.get_text(" ", strip=True) if soup.title else "").split())[:200]
+    _extract_forms(soup, base_url, page_host, info)
+    _extract_scripts(soup, html, info)
+    _extract_links(soup, base_url, page_host, info)
+    _extract_images(soup, base_url, info)
+    _extract_text(soup, page_host, brand_terms, info)
 
-    # --- forms ---------------------------------------------------------------
+
+def _extract_forms(soup: BeautifulSoup, base_url: str, page_host: str, info: PageInfo) -> None:
+    """
+    Password fields, login-looking forms and forms posting to other hosts.
+
+    Args:
+        soup (BeautifulSoup): Parsed page.
+        base_url (str): Page URL (resolves relative form actions).
+        page_host (str): Page hostname.
+        info (PageInfo): Updated in place.
+    Returns:
+        None
+    """
     info.has_password = soup.find("input", attrs={"type": re.compile("^password$", re.I)}) is not None
     for form in soup.find_all("form"):
         action = (form.get("action") or "").strip()
@@ -175,7 +195,18 @@ def analyze_html(html: str, base_url: str, brand_terms: list[str], info: PageInf
         if has_pwd or (has_user and len(inputs) <= 6 and phishing_keywords(form.get_text(" ")[:500])):
             info.has_login_form = True
 
-    # --- redirects & obfuscation --------------------------------------------
+
+def _extract_scripts(soup: BeautifulSoup, html: str, info: PageInfo) -> None:
+    """
+    Redirect tricks (meta refresh, JavaScript, iframes) and obfuscated code.
+
+    Args:
+        soup (BeautifulSoup): Parsed page.
+        html (str): Raw HTML (some obfuscation lives outside scripts).
+        info (PageInfo): Updated in place.
+    Returns:
+        None
+    """
     info.iframes = len(soup.find_all("iframe"))
     info.meta_refresh = soup.find("meta", attrs={"http-equiv": re.compile("^refresh$", re.I)}) is not None
     scripts = " ".join(s.get_text() for s in soup.find_all("script"))[:400_000]
@@ -183,23 +214,43 @@ def analyze_html(html: str, base_url: str, brand_terms: list[str], info: PageInf
     info.obfuscation = [name for name, rx in OBFUSCATION_PATTERNS.items() if rx.search(scripts) or
                         (name == "base64-html" and rx.search(html[:200_000]))]
 
-    # --- outbound links: the sites this one vouches for ---------------------
-    # On the *target* these prove ownership of country/language sites
-    # (only the brand can edit its own homepage); see scoring.Scorer.
-    alternates: list[str] = []
-    icons: list[str] = []
-    for link in soup.find_all("link", href=True):
-        rel = " ".join(link.get("rel") or []).lower()
-        if "alternate" in rel and link.get("hreflang"):
-            alternates.append(link_host(base_url, link["href"]))
-        if "icon" in rel and "mask" not in rel:
-            icons.append(urljoin(base_url, link["href"]))
+
+def _extract_links(soup: BeautifulSoup, base_url: str, page_host: str, info: PageInfo) -> None:
+    """
+    Hosts the page vouches for: hreflang alternates and absolute links.
+
+    On the *target* these prove ownership of country/language sites (only
+    the brand can edit its own homepage); see `ownership.OwnershipChecker`.
+
+    Args:
+        soup (BeautifulSoup): Parsed page.
+        base_url (str): Page URL.
+        page_host (str): Page hostname (excluded from the links).
+        info (PageInfo): Updated in place.
+    Returns:
+        None
+    """
+    alternates = [link_host(base_url, link["href"]) for link in soup.find_all("link", href=True)
+                  if "alternate" in " ".join(link.get("rel") or []).lower() and link.get("hreflang")]
     linked = [link_host(base_url, a["href"]) for a in soup.find_all("a", href=True)
               if a["href"].strip().lower().startswith(("http://", "https://", "//"))]
     info.alternate_hosts = list(dict.fromkeys(h for h in alternates if h))[:200]
     info.linked_hosts = list(dict.fromkeys(h for h in linked if h and h != page_host))[:300]
 
-    # --- images for the visual stage ----------------------------------------
+
+def _extract_images(soup: BeautifulSoup, base_url: str, info: PageInfo) -> None:
+    """
+    Favicon and logo-like image URLs for the visual comparison stage.
+
+    Args:
+        soup (BeautifulSoup): Parsed page.
+        base_url (str): Page URL.
+        info (PageInfo): Updated in place.
+    Returns:
+        None
+    """
+    icons = [urljoin(base_url, link["href"]) for link in soup.find_all("link", href=True)
+             if "icon" in (rel := " ".join(link.get("rel") or []).lower()) and "mask" not in rel]
     icons.append(urljoin(base_url, "/favicon.ico"))
     images: list[str] = []
     for meta in soup.find_all("meta", content=True):
@@ -219,20 +270,26 @@ def analyze_html(html: str, base_url: str, brand_terms: list[str], info: PageInf
         if not u.lower().split("?")[0].endswith(".svg") and not SOCIAL_IMAGE.search(u.rsplit("/", 1)[-1])
     ))[:6]
 
-    # --- visible text ------------------------------------------------------
+
+def _extract_text(soup: BeautifulSoup, page_host: str, brand_terms: list[str], info: PageInfo) -> None:
+    """
+    Visible text, then the signals read from it: web-filter block page,
+    brand mentions, phishing lexicon, parking. Strips tags from `soup`.
+
+    Args:
+        soup (BeautifulSoup): Parsed page (modified: scripts/styles removed).
+        page_host (str): Page hostname (its own name is not a brand mention).
+        brand_terms (list[str]): Brand words to count.
+        info (PageInfo): Updated in place.
+    Returns:
+        None
+    """
     for tag in soup(["script", "style", "noscript", "template", "svg"]):
         tag.decompose()
-    text = " ".join(soup.get_text(" ", strip=True).split())
-    info.text = text[:20_000]
+    info.text = " ".join(soup.get_text(" ", strip=True).split())[:20_000]
     haystack = f"{info.title} {info.text}".lower()
     if any(m in haystack[:4000] for m in FILTER_PAGE_MARKERS):
-        # a local proxy replaced the page: nothing in it describes the site
-        info.filtered = True
-        info.text, info.image_urls, info.icon_urls = "", [], []
-        info.has_password = info.has_login_form = info.js_redirect = info.meta_refresh = False
-        info.external_form_actions, info.obfuscation = [], []
-        info.linked_hosts, info.alternate_hosts = [], []
-        info.error = "intercepted by a local web filter / secure proxy"
+        _mark_filtered(info)
         return
     # the page's own hostname (e.g. "postelogin.com" in a footer) is not a brand mention
     own = page_host.split(".")[0] if page_host else ""
@@ -240,7 +297,36 @@ def analyze_html(html: str, base_url: str, brand_terms: list[str], info: PageInf
     info.brand_mentions = count_word(brand_hay, brand_terms[0]) if brand_terms else 0
     info.brand_mentions += sum(1 for term in brand_terms[1:] if count_word(brand_hay, term))
     info.phishing_keywords = phishing_keywords(haystack)
+    _detect_parking(haystack, info)
 
+
+def _mark_filtered(info: PageInfo) -> None:
+    """
+    A local web filter replaced the page: discard everything read from it.
+
+    Args:
+        info (PageInfo): Updated in place.
+    Returns:
+        None
+    """
+    info.filtered = True
+    info.text, info.image_urls, info.icon_urls = "", [], []
+    info.has_password = info.has_login_form = info.js_redirect = info.meta_refresh = False
+    info.external_form_actions, info.obfuscation = [], []
+    info.linked_hosts, info.alternate_hosts = [], []
+    info.error = "intercepted by a local web filter / secure proxy"
+
+
+def _detect_parking(haystack: str, info: PageInfo) -> None:
+    """
+    Parking / for-sale / default-page markers and almost empty pages.
+
+    Args:
+        haystack (str): Lower-case title + text.
+        info (PageInfo): Updated in place.
+    Returns:
+        None
+    """
     parking = [m for m in PARKING_TEXT_MARKERS if m in haystack]
     defaults = [m for m in DEFAULT_PAGE_MARKERS if m in haystack[:3000]]
     if parking:

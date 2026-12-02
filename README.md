@@ -104,7 +104,7 @@ famiglie va fatto a mano (se uno screenshot fallisce, l'errore di Playwright ind
 ### Alternativa: pipx
 
 ```bash
-pipx install "git+https://github.com/enricoong/omomorfinder.git@v1.3.0"
+pipx install "git+https://github.com/enricoong/omomorfinder.git@v1.3.1"
 pipx install "omomorfinder[deep] @ git+https://github.com/enricoong/omomorfinder.git"
 omomorfinder --setup
 ```
@@ -262,20 +262,41 @@ diventano poche decine di analisi costose.
 
 ## Struttura del codice
 
-| Modulo | Responsabilità |
-|--------|----------------|
-| `cli.py` | argomenti, validazione del dominio, avvio della scansione, `--setup` |
-| `pipeline/` | uno stadio per modulo: `target`, `discovery`, `dns_sweep`, `enrichment`, `subdomains`, `reputation`, `analysis`; `scanner.py` li concatena, `context.py` contiene il contesto condiviso |
-| `ui/` | `theme` (colori, banner), `widgets` (barre, badge, "why"), `live` (progresso + comandi live), `render` (report finale) |
-| `activity.py` | feed degli eventi "comando equivalente" pubblicati dai client di rete |
-| `net.py`, `cache.py` | client HTTP cortese con cache a due livelli |
-| `dnsresolve.py`, `registration.py`, `whois.py`, `intel.py` | DNS, RDAP, WHOIS adattivo, API di threat intelligence |
-| `generator.py`, `similarity.py` | permutazioni e somiglianza visiva |
-| `content.py`, `visual.py`, `nlp.py` | analisi di pagine, immagini e testo |
-| `scoring.py`, `models.py` | punteggio spiegabile, categorie, modelli dati |
-| `resources.py`, `config.py`, `report.py` | dataset esterni, configurazione, export JSON/CSV |
+Il codice è diviso in tre livelli: **raccolta dei dati** (rete, DNS, dataset), **analisi**
+(uno stadio della pipeline per modulo) e **presentazione** (terminale e file). I moduli di un
+livello usano solo quelli del livello precedente e i modelli dati comuni (`models.py`).
+
+| Livello | Modulo | Responsabilità |
+|---------|--------|----------------|
+| ingresso | `cli.py` | opzioni, validazione dei domini, `ScanSession` (una esecuzione, uno o più domini), `--setup` |
+| | `config.py`, `models.py` | configurazione (`Settings`, TTL, limiti per host) e dataclass condivise (`Candidate`, `PageInfo`, …) |
+| raccolta | `net.py`, `cache.py`, `activity.py` | client HTTP cortese (limiti per host, retry, coalescenza), cache RAM + SQLite, feed dei comandi equivalenti |
+| | `dnsresolve.py`, `registration.py`, `whois.py` | DNS asincrono, RDAP, WHOIS adattivo |
+| | `intel.py`, `resources.py`, `tlscert.py` | VirusTotal/AbuseIPDB/urlscan/crt.sh, dataset esterni, certificati TLS |
+| analisi | `pipeline/scanner.py` | ordine degli stadi: `_discover` → `_analyse` → `_finish` |
+| | `pipeline/*.py` | uno stadio per modulo: `target`, `discovery`, `dns_sweep`, `enrichment`, `subdomains`, `mail`, `reputation`, `analysis`; `context.py` contiene il contesto condiviso |
+| | `generator.py`, `similarity.py` | permutazioni e somiglianza visiva dei nomi |
+| | `content.py`, `visual.py`, `nlp.py`, `mailsec.py` | analisi di pagine, immagini, testo, SPF/DMARC |
+| giudizio | `scoring.py` | segnali di pericolo (una funzione per gruppo), punteggio, livello e categoria |
+| | `ownership.py` | "il dominio è del brand?": prove (non falsificabili) e indizi |
+| presentazione | `observed.py`, `advice.py` | dati osservati e raccomandazioni, **condivisi** da terminale e report |
+| | `ui/` | `theme`, `widgets`, `live` (progresso + comandi live), `render` (report a terminale) |
+| | `report.py`, `report_md.py` | export JSON/CSV e report Markdown |
 
 Ogni modulo, classe e funzione ha una docstring (in inglese) con descrizione, input e output.
+
+### Dove intervenire
+
+| Per… | Modifica |
+|------|----------|
+| aggiungere o tarare un **segnale di pericolo** | una funzione `(candidate, target) -> list[ScoreItem]` in `scoring.py`, aggiunta alla tupla `SIGNALS` (l'ordine è quello mostrato) |
+| cambiare le **regole delle categorie** | `Scorer.classify` in `scoring.py` (la prima regola vera vince) |
+| riconoscere nuove **prove di proprietà** | `OwnershipChecker.proof` (non falsificabili) o `.hints` (indizi) in `ownership.py` |
+| aggiungere una **tecnica di generazione** | un fuzzer in `generator.py` (`DomainGenerator.FUZZERS`) |
+| aggiungere un **servizio esterno** | un client in `intel.py` con limite per host in `config.build_rate_rules`, uno stadio in `pipeline/`, la voce in `config.SKIPPABLE` per `--skip` |
+| mostrare un **nuovo dato** di un dominio | `observed.candidate_facts`: compare sia nelle schede a terminale sia nel report |
+| aggiungere una **raccomandazione** | `advice.build_recommendations` |
+| cambiare l'**ordine degli stadi** o il parallelismo | `pipeline/scanner.py` |
 
 ## Sviluppo
 
@@ -285,6 +306,10 @@ pip install -e ".[dev]"          # aggiungere ,deep per lavorare sulle funzioni 
 pytest                           # test offline (nessun traffico di rete)
 ruff check .                     # lint
 ```
+
+I test non usano la rete: costruiscono `Candidate` e `TargetProfile` a mano e verificano
+punteggi, categorie, parser (RDAP/WHOIS, HTML), generazione, report e opzioni della CLI.
+Ogni nuovo segnale o regola va accompagnato da un test in `tests/`.
 
 `.gitignore` esclude ambienti virtuali, build, chiavi API (`.env`) e i risultati delle scansioni,
 che possono contenere dati sui target. `.gitattributes` forza i fine riga LF, così `install.sh`

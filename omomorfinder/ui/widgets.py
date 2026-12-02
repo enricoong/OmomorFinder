@@ -47,24 +47,6 @@ def score_bar(score: int, risk: str, width: int = 10, show_risk: bool = False) -
     return t
 
 
-def human_age(days: int | None) -> str:
-    """
-    Short human readable age.
-
-    Args:
-        days (int | None): Age in days.
-    Returns:
-        str: "12d", "5mo", "3y" or "-".
-    """
-    if days is None:
-        return "-"
-    if days < 60:
-        return f"{days}d"
-    if days < 730:
-        return f"{days // 30}mo"
-    return f"{days // 365}y"
-
-
 def why_text(c: Candidate, limit: int = 3) -> Text:
     """
     The reasons behind a score, strongest first, one per line.

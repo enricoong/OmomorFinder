@@ -346,51 +346,81 @@ def collect_targets(args: argparse.Namespace) -> list[str]:
     return list(dict.fromkeys(targets))
 
 
-async def scan_one(args: argparse.Namespace, console: Console, settings: Settings, target: str,
-                   renderer: ResultRenderer, live: LiveReporter) -> ScanResult | None:
+class ScanSession:
     """
-    Scan one domain, export the requested files and print its report.
+    One run of the program: shared configuration and output for every target.
 
-    Args:
+    Args (constructor):
         args (argparse.Namespace): Parsed arguments.
         console (Console): Rich console.
-        settings (Settings): Scan configuration (shared by every target).
-        target (str): Validated domain.
-        renderer (ResultRenderer): Terminal renderer.
-        live (LiveReporter): Progress display.
-    Returns:
-        ScanResult | None: Result, or None when the domain was rejected.
     """
-    headless = args.json or args.quiet
-    reporter = SilentReporter() if headless else live
-    work_dir = args.output or (CACHE_DIR / "screenshots-tmp")  # deep-mode screenshots only
-    scanner = Scanner(settings, reporter, work_dir)
-    try:
-        if headless:
-            result = await scanner.run(target)
-        else:
-            with live.live():
-                result = await scanner.run(target)
-    except InputError as exc:
-        console.print(f"[bold #ff2e63]✗[/] {target}: {exc}")
-        return None
 
-    formats = {f.strip().lower() for f in args.format.split(",")} & {"json", "csv", "md"}
-    outputs = export(result, args.output, formats) if args.output and formats else []
-    if headless:
-        if args.quiet and outputs:
+    def __init__(self, args: argparse.Namespace, console: Console) -> None:
+        """
+        Build settings, renderer and progress display once for all targets.
+
+        Args:
+            args (argparse.Namespace): Parsed arguments.
+            console (Console): Rich console.
+        Returns:
+            None
+        """
+        self.args, self.console = args, console
+        self.settings = settings_from_args(args)
+        self.headless = args.json or args.quiet
+        self.renderer = ResultRenderer(console)
+        self.live = LiveReporter(console, quiet=self.headless, show_activity=not args.no_activity)
+        self.formats = {f.strip().lower() for f in args.format.split(",")} & {"json", "csv", "md"}
+
+    async def scan(self, target: str) -> ScanResult | None:
+        """
+        Scan one domain, export the requested files and print its report.
+
+        Args:
+            target (str): Validated domain.
+        Returns:
+            ScanResult | None: Result, or None when the domain was rejected.
+        """
+        args = self.args
+        reporter = SilentReporter() if self.headless else self.live
+        work_dir = args.output or (CACHE_DIR / "screenshots-tmp")  # deep-mode screenshots only
+        scanner = Scanner(self.settings, reporter, work_dir)
+        try:
+            if self.headless:
+                result = await scanner.run(target)
+            else:
+                with self.live.live():
+                    result = await scanner.run(target)
+        except InputError as exc:
+            self.console.print(f"[bold #ff2e63]✗[/] {target}: {exc}")
+            return None
+        outputs = export(result, args.output, self.formats) if args.output and self.formats else []
+        if args.quiet:
             for path in outputs:
-                console.print(path)
+                self.console.print(path)
+        if not self.headless:
+            self.render(result, outputs)
         return result
-    renderer.target(result.target)
-    renderer.services(result.services)
-    renderer.summary(result)
-    renderer.results(result, args.top, args.available, args.min_score, show_all=args.all)
-    threats = [c for c in result.candidates if c.registered and c.category != "DEFENSIVE"]
-    renderer.details(threats[: max(0, args.detail)])
-    renderer.recommendations(result)
-    renderer.footer(result, outputs)
-    return result
+
+    def render(self, result: ScanResult, outputs: list[str]) -> None:
+        """
+        Print the full terminal report of one scan.
+
+        Args:
+            result (ScanResult): Scan result.
+            outputs (list[str]): Exported files.
+        Returns:
+            None
+        """
+        args, r = self.args, self.renderer
+        r.target(result.target)
+        r.services(result.services)
+        r.summary(result)
+        r.results(result, args.top, args.available, args.min_score, show_all=args.all)
+        threats = [c for c in result.candidates if c.registered and c.category != "DEFENSIVE"]
+        r.details(threats[: max(0, args.detail)])
+        r.recommendations(result)
+        r.footer(result, outputs)
 
 
 async def run_scan(args: argparse.Namespace, console: Console) -> int:
@@ -407,24 +437,21 @@ async def run_scan(args: argparse.Namespace, console: Console) -> int:
         int: Process exit code (0 ok, 2 when no target could be scanned).
     """
     targets = collect_targets(args)
-    settings = settings_from_args(args)
-    headless = args.json or args.quiet
-    renderer = ResultRenderer(console)
-    live = LiveReporter(console, quiet=headless, show_activity=not args.no_activity)
-    if not headless:
-        renderer.banner(settings)
+    session = ScanSession(args, console)
+    if not session.headless:
+        session.renderer.banner(session.settings)
     results: list[tuple[str, ScanResult | None]] = []
     for index, target in enumerate(targets, 1):
-        if len(targets) > 1 and not headless:
-            renderer.section(f"TARGET {index}/{len(targets)}  ·  {target}")
-        results.append((target, await scan_one(args, console, settings, target, renderer, live)))
+        if len(targets) > 1 and not session.headless:
+            session.renderer.section(f"TARGET {index}/{len(targets)}  ·  {target}")
+        results.append((target, await session.scan(target)))
     done = [r for _, r in results if r is not None]
     if args.json:
         payload = [to_jsonable(r) for r in done]
         data = payload[0] if len(targets) == 1 and payload else payload
         sys.stdout.write(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
     elif len(targets) > 1 and not args.quiet:
-        renderer.batch_summary(results)
+        session.renderer.batch_summary(results)
     return 0 if done else 2
 
 

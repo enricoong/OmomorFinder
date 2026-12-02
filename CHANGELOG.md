@@ -11,6 +11,22 @@ e il progetto adotta il [Semantic Versioning](https://semver.org/lang/it/):
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-02
+
+### Changed
+- **Qualità del codice e manutenibilità** (nessun cambiamento nei punteggi né nelle categorie,
+  verificato su una scansione reale di poste.it):
+  - punteggio diviso in funzioni di segnale indipendenti (`SIGNALS` in `scoring.py`); il
+    riconoscimento dei domini del brand è nel nuovo modulo `ownership.py` (prove e indizi separati);
+  - dati osservati di un dominio in un unico modulo (`observed.py`) usato da terminale e report,
+    che ora mostrano le stesse informazioni nello stesso formato;
+  - `Scanner.run` diviso nelle fasi `_discover`, `_analyse`, `_finish`; analisi HTML, parser WHOIS e
+    report Markdown divisi in funzioni brevi; `ScanSession` nella CLI;
+  - i task paralleli della fase di scoperta vengono annullati se un ramo fallisce.
+- Il report Markdown non tronca più valori lunghi (MX, SPF, DMARC); il wildcard DNS è mostrato
+  insieme ai sottodomini.
+- README: mappa dei moduli per livello e guida "Dove intervenire".
+
 ## [1.3.0] - 2026-12-02
 
 ### Added

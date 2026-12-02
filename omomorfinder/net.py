@@ -391,8 +391,9 @@ class HttpClient:
         self._inflight[key] = future
         try:
             result = await self._perform(
-                method, url, headers, params, max_bytes, follow_redirects,
-                verify, retries, retry_on_connect, timeout,
+                method, url, headers=headers, params=params, max_bytes=max_bytes,
+                follow_redirects=follow_redirects, verify=verify, retries=retries,
+                retry_on_connect=retry_on_connect, timeout=timeout,
             )
             if cache_ns:
                 if result.error is None and result.status and result.status < 500 and ttl:
@@ -417,6 +418,7 @@ class HttpClient:
         self,
         method: str,
         url: str,
+        *,
         headers: dict[str, str] | None,
         params: dict[str, Any] | None,
         max_bytes: int,

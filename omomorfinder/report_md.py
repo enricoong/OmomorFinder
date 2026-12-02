@@ -17,9 +17,10 @@ from collections import Counter
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import __app_name__, __version__, mailsec
+from . import __app_name__, __version__
 from .advice import build_recommendations
-from .models import Candidate, utcnow
+from .models import Candidate, TargetProfile, utcnow
+from .observed import candidate_facts, human_age
 from .scoring import CATEGORIES, risk_level, top_reasons
 
 if TYPE_CHECKING:  # pragma: no cover - imported for type hints only
@@ -54,85 +55,6 @@ def md(text: object, limit: int = 160) -> str:
     return _MD_SPECIAL.sub(r"\\\1", value) if value else "-"
 
 
-def age(days: int | None) -> str:
-    """
-    Compact age of a registration.
-
-    Args:
-        days (int | None): Age in days.
-    Returns:
-        str: "12d", "5mo", "3y" or "-".
-    """
-    if days is None:
-        return "-"
-    return f"{days}d" if days < 60 else f"{days // 30}mo" if days < 730 else f"{days // 365}y"
-
-
-def facts(c: Candidate) -> list[tuple[str, str]]:
-    """
-    Observed data of a candidate as (label, escaped value) pairs.
-
-    Args:
-        c (Candidate): Candidate.
-    Returns:
-        list[tuple[str, str]]: Rows to print (only the available ones).
-    """
-    reg, p, v = c.registration, c.page, c.visual
-    rows = [("Domain (ASCII)", md(c.ascii)), ("Techniques", md(", ".join(sorted(c.fuzzers))))]
-    rows.append(("IP addresses", md(", ".join(c.dns.ips))))
-    if c.abuse:
-        rows.append(("Hosting", md("; ".join(f"{a.ip} {a.isp or '?'} [{a.country or '?'}] abuse {a.score}"
-                                             for a in c.abuse))))
-    rows += [("Name servers", md(", ".join(c.dns.ns))), ("MX", md(", ".join(c.dns.mx)))]
-    if c.dns.spf or c.dns.dmarc:
-        rows.append(("Mail posture", md(mailsec.describe(c.dns))))
-        rows.append(("SPF / DMARC", md(f"{c.dns.spf or '-'}  |  {c.dns.dmarc or '-'}", 300)))
-    if reg:
-        rows += [("Registrar", md(reg.registrar)),
-                 ("Registrant", md(reg.registrant_org or reg.registrant_name or ("redacted" if reg.privacy else None))),
-                 ("Created", md(reg.created.date().isoformat() if reg.created else None)),
-                 ("Registration source", md(reg.source + (f" ({reg.error})" if reg.error else "")))]
-    if p and p.reachable and not p.filtered:
-        rows += [("Final URL", md(p.final_url, 300)), ("Page title", md(p.title)), ("HTTP status", md(p.status))]
-        if p.phishing_keywords:
-            rows.append(("Phishing lexicon", md(", ".join(p.phishing_keywords))))
-        if p.parking_reasons:
-            rows.append(("Parking", md("; ".join(p.parking_reasons))))
-        if p.external_form_actions:
-            rows.append(("Forms post to", md(", ".join(p.external_form_actions))))
-        if p.cert_org or p.cert_names:
-            rows.append(("TLS certificate", md(f"{p.cert_org or 'no organisation (DV)'}; "
-                                               f"names: {', '.join(p.cert_names[:6])}", 300)))
-    elif p and p.filtered:
-        rows.append(("Web", "blocked by the local web filter"))
-    elif p and p.error:
-        rows.append(("Web", md(p.error)))
-    if c.subdomains:
-        subs = [f"{s.name}{' [brand]' if s.brand else ''}{' [credential]' if s.credential else ''}"
-                for s in c.subdomains[:20]]
-        more = f" (+{len(c.subdomains) - 20} more)" if len(c.subdomains) > 20 else ""
-        rows.append(("Subdomains", md(", ".join(subs) + more, 1200)))
-    if c.wildcard_dns:
-        rows.append(("Wildcard DNS", "yes (any subdomain resolves)"))
-    if v and (v.matched_url or v.favicon_match):
-        rows.append(("Logo match", md(f"{v.logo_similarity:.0%}  {v.matched_url or ''}", 300)))
-    if v and v.screenshot_path:
-        rows.append(("Screenshot", md(v.screenshot_path, 300)))
-    if c.feeds or c.feed_subdomains:
-        rows.append(("Threat feeds", md(", ".join(sorted(c.feeds | c.feed_subdomains)))))
-    if c.vt and not c.vt.error:
-        rows.append(("VirusTotal", md(f"{c.vt.malicious} malicious, {c.vt.suspicious} suspicious, "
-                                      f"reputation {c.vt.reputation}")))
-    if c.ct and c.ct.count:
-        last = c.ct.last_seen.date().isoformat() if c.ct.last_seen else "?"
-        rows.append(("CT logs", md(f"{c.ct.count} certificates, latest {last} ({', '.join(c.ct.issuers[:3])})")))
-    if c.urlscan and c.urlscan.result_url:
-        rows.append(("urlscan.io", md(c.urlscan.result_url, 300)))
-    if c.notes:
-        rows.append(("Notes", md("; ".join(c.notes), 600)))
-    return rows
-
-
 def render_markdown(result: ScanResult) -> str:
     """
     Build the full Markdown report of a scan.
@@ -142,116 +64,209 @@ def render_markdown(result: ScanResult) -> str:
     Returns:
         str: Markdown document.
     """
-    t, cands = result.target, result.candidates
-    out: list[str] = []
-    w = out.append
-    started = result.started or utcnow()
+    cands = result.candidates
     registered = [c for c in cands if c.registered]
     threats = [c for c in registered if c.category != "DEFENSIVE"]
     owned = [c for c in registered if c.category == "DEFENSIVE"]
     free = sorted((c for c in cands if c.category == "AVAILABLE"), key=lambda c: (-c.homograph, -c.lexical))
-    s = result.settings
+    lines = [
+        *_overview(result, len(registered)),
+        *_target_section(result.target),
+        *_services_section(result.services),
+        *_summary_section(cands, threats),
+        *_threats_section(threats),
+        *_owned_section(owned),
+        *_available_section(free),
+        *_recommendations_section(result),
+        f"---\n*Generated by {__app_name__} {__version__} on {utcnow().strftime('%Y-%m-%d %H:%M UTC')}.*\n",
+    ]
+    return "\n".join(lines)
 
-    w(f"# {__app_name__} report: {md(t.domain)}\n")
-    w("| | |\n|---|---|")
-    w(f"| Target | {md(t.domain)}{f' ({md(t.ascii)})' if t.ascii != t.domain else ''} |")
-    w(f"| Started | {started.strftime('%Y-%m-%d %H:%M UTC')} |")
-    w(f"| Duration | {result.duration:.0f} s |")
-    w(f"| Profile | {md(s.get('profile', '-'))}, TLDs: {md(s.get('tld_mode', '-'))} |")
+
+def _overview(result: ScanResult, registered: int) -> list[str]:
+    """
+    Title and scan metadata table.
+
+    Args:
+        result (ScanResult): Scan result.
+        registered (int): Number of registered lookalikes.
+    Returns:
+        list[str]: Markdown lines.
+    """
+    t, s = result.target, result.settings
+    started = result.started or utcnow()
+    lines = [f"# {__app_name__} report: {md(t.domain)}\n", "| | |\n|---|---|",
+             f"| Target | {md(t.domain)}{f' ({md(t.ascii)})' if t.ascii != t.domain else ''} |",
+             f"| Started | {started.strftime('%Y-%m-%d %H:%M UTC')} |",
+             f"| Duration | {result.duration:.0f} s |",
+             f"| Profile | {md(s.get('profile', '-'))}, TLDs: {md(s.get('tld_mode', '-'))} |"]
     if s.get("trusted"):
-        w(f"| Trusted domains | {md(', '.join(s['trusted']))} |")
-    w(f"| Lookalikes | {result.generated:,} generated, {result.discovered:,} discovered, "
-      f"{len(registered):,} registered |")
-    w(f"| Tool | {__app_name__} {__version__} |\n")
+        lines.append(f"| Trusted domains | {md(', '.join(s['trusted']))} |")
+    lines += [f"| Lookalikes | {result.generated:,} generated, {result.discovered:,} discovered, "
+              f"{registered:,} registered |",
+              f"| Tool | {__app_name__} {__version__} |\n"]
+    return lines
 
-    w("## Target\n")
-    w("| | |\n|---|---|")
-    w(f"| IP addresses | {md(', '.join(t.dns.ips))} |")
-    w(f"| Name servers | {md(', '.join(t.dns.ns))} |")
-    w(f"| MX | {md(', '.join(t.dns.mx))} |")
-    w(f"| SPF | {md(t.dns.spf, 300)} |")
-    w(f"| DMARC | {md(t.dns.dmarc, 300)} |")
+
+def _target_section(t: TargetProfile) -> list[str]:
+    """
+    What was learnt about the target domain itself.
+
+    Args:
+        t (TargetProfile): Target profile.
+    Returns:
+        list[str]: Markdown lines.
+    """
+    lines = ["## Target\n", "| | |\n|---|---|",
+             f"| IP addresses | {md(', '.join(t.dns.ips))} |",
+             f"| Name servers | {md(', '.join(t.dns.ns))} |",
+             f"| MX | {md(', '.join(t.dns.mx))} |",
+             f"| SPF | {md(t.dns.spf, 300)} |",
+             f"| DMARC | {md(t.dns.dmarc, 300)} |"]
     if t.registration:
         r = t.registration
-        w(f"| Registrar | {md(r.registrar)} |")
-        w(f"| Registrant | {md(r.registrant_org or r.registrant_name)} |")
-        w(f"| Created | {md(r.created.date().isoformat() if r.created else None)} |")
+        lines += [f"| Registrar | {md(r.registrar)} |",
+                  f"| Registrant | {md(r.registrant_org or r.registrant_name)} |",
+                  f"| Created | {md(r.created.date().isoformat() if r.created else None)} |"]
     if t.page:
-        w(f"| Homepage | {md(t.page.final_url, 300)} — {md(t.page.title)} |")
-        w(f"| Sites listed by the homepage | {len(t.page.alternate_hosts)} language/country versions, "
-          f"{len(t.page.linked_hosts)} external links |")
-    w("")
+        lines += [f"| Homepage | {md(t.page.final_url, 300)} — {md(t.page.title)} |",
+                  f"| Sites listed by the homepage | {len(t.page.alternate_hosts)} language/country versions, "
+                  f"{len(t.page.linked_hosts)} external links |"]
+    return [*lines, ""]
 
-    w("## Services\n")
-    w("| Service | Status |\n|---|---|")
-    for name, status in result.services.items():
-        w(f"| {md(name)} | {md(status)} |")
-    w("")
 
-    w("## Summary\n")
+def _services_section(services: dict[str, str]) -> list[str]:
+    """
+    Status of every external service during the scan.
+
+    Args:
+        services (dict[str, str]): Service -> status text.
+    Returns:
+        list[str]: Markdown lines.
+    """
+    rows = [f"| {md(name)} | {md(status)} |" for name, status in services.items()]
+    return ["## Services\n", "| Service | Status |\n|---|---|", *rows, ""]
+
+
+def _summary_section(cands: list[Candidate], threats: list[Candidate]) -> list[str]:
+    """
+    Counts per category and per risk level.
+
+    Args:
+        cands (list[Candidate]): Every candidate.
+        threats (list[Candidate]): Registered, non brand-owned candidates.
+    Returns:
+        list[str]: Markdown lines.
+    """
     counts = Counter(c.category for c in cands)
-    w("| Category | Domains | Meaning |\n|---|---:|---|")
-    for cat in CATEGORIES:
-        if counts.get(cat):
-            w(f"| {cat} | {counts[cat]:,} | {CATEGORY_MEANING[cat]} |")
+    lines = ["## Summary\n", "| Category | Domains | Meaning |\n|---|---:|---|"]
+    lines += [f"| {cat} | {counts[cat]:,} | {CATEGORY_MEANING[cat]} |" for cat in CATEGORIES if counts.get(cat)]
     levels = Counter(risk_level(c.score) for c in threats)
-    w("\nRisk levels of the registered, non brand-owned domains: "
-      + ", ".join(f"**{lvl}** {levels.get(lvl, 0)}" for lvl in ("CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"))
-      + " (80+ CRITICAL, 60+ HIGH, 40+ MEDIUM, 20+ LOW).\n")
+    lines.append("\nRisk levels of the registered, non brand-owned domains: "
+                 + ", ".join(f"**{lvl}** {levels.get(lvl, 0)}" for lvl in ("CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"))
+                 + " (80+ CRITICAL, 60+ HIGH, 40+ MEDIUM, 20+ LOW).\n")
+    return lines
 
-    w(f"## Threats ({len(threats)})\n")
-    if threats:
-        w("| # | Domain | Score | Risk | Category | Age | Main reasons |\n|---:|---|---:|---|---|---|---|")
-        for i, c in enumerate(threats, 1):
-            reasons = "; ".join(f"{it.points:+.0f} {it.label}" for it in top_reasons(c))
-            w(f"| {i} | {md(c.domain)} | {c.score} | {c.risk} | {c.category} | "
-              f"{age(c.registration.age_days if c.registration else None)} | {md(reasons, 400)} |")
-        w("")
-        w("## Details\n")
-        for i, c in enumerate(threats, 1):
-            w(f"### {i}. {md(c.domain)} — {c.category}, {c.score} {c.risk}\n")
-            w("| | |\n|---|---|")
-            for label, value in facts(c):
-                w(f"| {label} | {value} |")
-            w("\n| Points | Group | Reason |\n|---:|---|---|")
-            for it in sorted(c.breakdown, key=lambda x: -abs(x.points)):
-                w(f"| {it.points:+.0f} | {it.group} | {md(it.label, 400)} |")
-            w("")
-    else:
-        w("No registered lookalike outside the brand's own domains.\n")
 
-    w(f"## Brand-owned domains ({len(owned)})\n")
-    if owned:
-        w("| Domain | Score | Why it is considered owned |\n|---|---:|---|")
-        for c in owned:
-            proof = next((it.label for it in c.breakdown if it.label.startswith(("owned by", "likely defensive"))), "")
-            w(f"| {md(c.domain)} | {c.score} | {md(proof, 500)} |")
-        w("")
-    else:
-        w("None identified.\n")
+def _threats_section(threats: list[Candidate]) -> list[str]:
+    """
+    Ranked threat table followed by one detail card per threat.
 
-    w(f"## Unregistered lookalikes ({len(free):,})\n")
-    if free:
-        shown = free[:MAX_AVAILABLE]
-        w("Most similar first" + (f" (first {len(shown)})" if len(free) > len(shown) else "") + ".\n")
-        w("| Domain | ASCII | Similarity | Homograph | Techniques |\n|---|---|---:|---|---|")
-        for c in shown:
-            w(f"| {md(c.domain)} | {md(c.ascii)} | {c.lexical:.0%} | {'yes' if c.homograph else ''} | "
-              f"{md(', '.join(sorted(c.fuzzers)))} |")
-        w("")
+    Args:
+        threats (list[Candidate]): Registered, non brand-owned candidates (ranked).
+    Returns:
+        list[str]: Markdown lines.
+    """
+    lines = [f"## Threats ({len(threats)})\n"]
+    if not threats:
+        return [*lines, "No registered lookalike outside the brand's own domains.\n"]
+    lines.append("| # | Domain | Score | Risk | Category | Age | Main reasons |\n|---:|---|---:|---|---|---|---|")
+    for i, c in enumerate(threats, 1):
+        reasons = "; ".join(f"{it.points:+.0f} {it.label}" for it in top_reasons(c))
+        age = human_age(c.registration.age_days if c.registration else None)
+        lines.append(f"| {i} | {md(c.domain)} | {c.score} | {c.risk} | {c.category} | {age} | {md(reasons, 400)} |")
+    lines += ["", "## Details\n"]
+    for i, c in enumerate(threats, 1):
+        lines += _threat_card(i, c)
+    return lines
 
+
+def _threat_card(rank: int, c: Candidate) -> list[str]:
+    """
+    Observed facts and full score breakdown of one threat.
+
+    Args:
+        rank (int): Position in the threat table.
+        c (Candidate): Candidate.
+    Returns:
+        list[str]: Markdown lines.
+    """
+    lines = [f"### {rank}. {md(c.domain)} — {c.category}, {c.score} {c.risk}\n", "| | |\n|---|---|"]
+    lines += [f"| {fact.label} | {md(fact.value, 1200)} |" for fact in candidate_facts(c, full=True)]
+    lines.append("\n| Points | Group | Reason |\n|---:|---|---|")
+    lines += [f"| {it.points:+.0f} | {it.group} | {md(it.label, 400)} |"
+              for it in sorted(c.breakdown, key=lambda x: -abs(x.points))]
+    return [*lines, ""]
+
+
+def _owned_section(owned: list[Candidate]) -> list[str]:
+    """
+    Domains recognised as the brand's own, with the reason.
+
+    Args:
+        owned (list[Candidate]): DEFENSIVE candidates.
+    Returns:
+        list[str]: Markdown lines.
+    """
+    lines = [f"## Brand-owned domains ({len(owned)})\n"]
+    if not owned:
+        return [*lines, "None identified.\n"]
+    lines.append("| Domain | Score | Why it is considered owned |\n|---|---:|---|")
+    for c in owned:
+        proof = next((it.label for it in c.breakdown if it.label.startswith(("owned by", "likely defensive"))), "")
+        lines.append(f"| {md(c.domain)} | {c.score} | {md(proof, 500)} |")
+    return [*lines, ""]
+
+
+def _available_section(free: list[Candidate]) -> list[str]:
+    """
+    Unregistered lookalikes, most similar first (capped at MAX_AVAILABLE).
+
+    Args:
+        free (list[Candidate]): AVAILABLE candidates, sorted.
+    Returns:
+        list[str]: Markdown lines.
+    """
+    lines = [f"## Unregistered lookalikes ({len(free):,})\n"]
+    if not free:
+        return lines
+    shown = free[:MAX_AVAILABLE]
+    lines.append("Most similar first" + (f" (first {len(shown)})" if len(free) > len(shown) else "") + ".\n")
+    lines.append("| Domain | ASCII | Similarity | Homograph | Techniques |\n|---|---|---:|---|---|")
+    lines += [f"| {md(c.domain)} | {md(c.ascii)} | {c.lexical:.0%} | {'yes' if c.homograph else ''} | "
+              f"{md(', '.join(sorted(c.fuzzers)))} |" for c in shown]
+    return [*lines, ""]
+
+
+def _recommendations_section(result: ScanResult) -> list[str]:
+    """
+    Every recommendation with its complete item list.
+
+    Args:
+        result (ScanResult): Scan result.
+    Returns:
+        list[str]: Markdown lines (empty when there is nothing to recommend).
+    """
     recs = build_recommendations(result)
-    if recs:
-        w("## Recommendations\n")
-        for rec in recs:
-            w(f"- **[{rec.level.upper()}]** {md(rec.text, 300)}")
-            for item in rec.items[:200]:
-                w(f"  - {md(item, 300)}")
-            if len(rec.items) > 200:
-                w(f"  - … {len(rec.items) - 200} more")
-        w("")
-    w(f"---\n*Generated by {__app_name__} {__version__} on {utcnow().strftime('%Y-%m-%d %H:%M UTC')}.*\n")
-    return "\n".join(out)
+    if not recs:
+        return []
+    lines = ["## Recommendations\n"]
+    for rec in recs:
+        lines.append(f"- **[{rec.level.upper()}]** {md(rec.text, 300)}")
+        lines += [f"  - {md(item, 300)}" for item in rec.items[:200]]
+        if len(rec.items) > 200:
+            lines.append(f"  - … {len(rec.items) - 200} more")
+    return [*lines, ""]
 
 
 def write_markdown(result: ScanResult, path: Path) -> Path:

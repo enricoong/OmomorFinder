@@ -17,10 +17,11 @@ from rich.rule import Rule
 from rich.table import Table
 from rich.text import Text
 
-from .. import __version__, mailsec
+from .. import __version__
 from ..advice import build_recommendations
 from ..config import Settings
 from ..models import Candidate, TargetProfile, utcnow
+from ..observed import candidate_facts, human_age
 from ..pipeline import ScanResult
 from .theme import (
     ACCENT,
@@ -34,7 +35,7 @@ from .theme import (
     blend,
     gradient,
 )
-from .widgets import badge, human_age, policy_text, score_bar, signal_tags, why_text
+from .widgets import badge, policy_text, score_bar, signal_tags, why_text
 
 
 class ResultRenderer:
@@ -273,52 +274,23 @@ class ResultRenderer:
     @staticmethod
     def _facts(c: Candidate) -> Table:
         """
-        Left column of a detail card: what was observed.
+        Left column of a detail card: what was observed (compact view).
 
         Args:
             c (Candidate): Candidate.
         Returns:
             Table: Key/value grid.
         """
-        facts = Table.grid(padding=(0, 2))
-        facts.add_column(style=f"bold {PALETTE[1]}", justify="right", no_wrap=True)
-        facts.add_column(overflow="fold")
-        reg, p, v = c.registration, c.page, c.visual
-        facts.add_row("ascii", c.ascii)
-        facts.add_row("ips", ", ".join(c.dns.ips[:4]) or "-")
-        if c.abuse:
-            facts.add_row("hosting", ", ".join(f"{a.isp or '?'} [{a.country or '?'}] abuse {a.score}" for a in c.abuse[:2]))
-        facts.add_row("ns", ", ".join(c.dns.ns[:3]) or "-")
-        facts.add_row("mx", ", ".join(c.dns.mx[:3]) or "-")
-        if c.dns.spf or c.dns.dmarc:
-            facts.add_row("mail auth", mailsec.describe(c.dns))
-        if reg:
-            facts.add_row("registrar", reg.registrar or "-")
-            facts.add_row("registrant", reg.registrant_org or reg.registrant_name or ("redacted" if reg.privacy else "-"))
-            facts.add_row("created", reg.created.date().isoformat() if reg.created else "-")
-        if p and p.reachable and not p.filtered:
-            facts.add_row("final url", (p.final_url or "-")[:100])
-            facts.add_row("title", (p.title or "-")[:100])
-            if p.phishing_keywords:
-                facts.add_row("lexicon", ", ".join(p.phishing_keywords[:6]))
-            if p.parking_reasons:
-                facts.add_row("parking", "; ".join(p.parking_reasons[:3]))
-        elif p and p.error:
-            facts.add_row("web", Text(p.error[:100], style=MUTED))
-        if c.subdomains or c.wildcard_dns:
-            facts.add_row("subdomains", ResultRenderer._subdomains(c))
-        if v and v.matched_url:
-            facts.add_row("logo match", f"{v.logo_similarity:.0%}  {v.matched_url[:80]}")
-        if v and v.screenshot_path:
-            facts.add_row("screenshot", v.screenshot_path)
-        if c.vt and not c.vt.error:
-            facts.add_row("virustotal", f"{c.vt.malicious} malicious / {c.vt.suspicious} suspicious, rep {c.vt.reputation}")
-        if c.ct and c.ct.count:
-            last = c.ct.last_seen.date().isoformat() if c.ct.last_seen else "?"
-            facts.add_row("ct logs", f"{c.ct.count} certs, latest {last} ({', '.join(c.ct.issuers[:2])})")
-        if c.urlscan and c.urlscan.result_url:
-            facts.add_row("urlscan", c.urlscan.result_url)
-        return facts
+        grid = Table.grid(padding=(0, 2))
+        grid.add_column(style=f"bold {PALETTE[1]}", justify="right", no_wrap=True)
+        grid.add_column(overflow="fold")
+        for fact in candidate_facts(c):
+            if fact.key == "subdomains":
+                value = ResultRenderer._subdomains(c)
+            else:
+                value = Text(fact.value[:100], style=MUTED if fact.muted else "")
+            grid.add_row(fact.short, value)
+        return grid
 
     @staticmethod
     def _subdomains(c: Candidate, limit: int = 8) -> Text:
