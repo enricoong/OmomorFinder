@@ -1,0 +1,14 @@
+# Normalise line endings in the repository: the tool is developed on Windows
+# but runs on Kali Linux, where CRLF would break shell scripts and shebangs.
+* text=auto eol=lf
+
+*.sh    text eol=lf
+*.py    text eol=lf
+*.toml  text eol=lf
+*.md    text eol=lf
+*.txt   text eol=lf
+
+# Binary assets
+*.png   binary
+*.jpg   binary
+*.ico   binary

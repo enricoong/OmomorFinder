@@ -1,0 +1,41 @@
+# --- Python -------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+*.whl
+
+# --- Virtual environments (install.sh creates .venv) --------------------
+.venv/
+venv/
+env/
+
+# --- Secrets: API keys live in .env (template: .env.example) ------------
+.env
+.env.*
+!.env.example
+
+# --- Scan output: may contain target data, never commit it --------------
+omomorfinder-reports/
+results/
+risultati/
+screenshots/
+*.csv
+/*.json
+
+# --- Tooling ----------------------------------------------------------------
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# --- Editors / OS -------------------------------------------------------
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
