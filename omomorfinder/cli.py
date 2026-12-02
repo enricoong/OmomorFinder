@@ -17,10 +17,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-<<<<<<< HEAD
 import idna
-=======
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
 from rich.console import Console
 from rich.logging import RichHandler
 from rich.prompt import Confirm
@@ -66,7 +63,6 @@ def domain_arg(value: str) -> str:
         raise argparse.ArgumentTypeError(str(exc)) from exc
 
 
-<<<<<<< HEAD
 def parse_trusted(value: str | None) -> list[str]:
     """
     Parse the --trusted option into ASCII domains.
@@ -98,8 +94,6 @@ def parse_trusted(value: str | None) -> list[str]:
     return domains
 
 
-=======
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
 def build_parser() -> argparse.ArgumentParser:
     """
     Define every command-line option.
@@ -131,12 +125,9 @@ def build_parser() -> argparse.ArgumentParser:
     gen.add_argument("--dictionary", type=Path, metavar="FILE", help="extra combosquatting words (one per line)")
     gen.add_argument("--mixed-script", action="store_true",
                      help="also generate mixed-script IDN labels (rarely registrable)")
-<<<<<<< HEAD
     gen.add_argument("--trusted", metavar="LIST|@FILE",
                      help="domains you know belong to the brand (e.g. lavazza.it,lavazzausa.com or "
                           "@owned.txt): classified as owned, never as threats")
-=======
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
 
     net = p.add_argument_group("network & politeness")
     net.add_argument("--resolvers", metavar="IPS", help="custom DNS resolvers, e.g. 1.1.1.1,9.9.9.9")
@@ -201,10 +192,7 @@ def settings_from_args(args: argparse.Namespace) -> Settings:
         s.extra_words = [w.strip().lower() for w in args.dictionary.read_text(encoding="utf-8").splitlines()
                          if w.strip() and not w.startswith("#")]
     s.include_mixed_script = args.mixed_script
-<<<<<<< HEAD
     s.trusted = parse_trusted(args.trusted)
-=======
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
     s.resolvers = [r.strip() for r in (args.resolvers or "").split(",") if r.strip()]
     s.dns_concurrency = max(1, args.dns_concurrency)
     s.http_concurrency = max(1, args.http_concurrency)

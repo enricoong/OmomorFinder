@@ -1,38 +1,23 @@
 #!/usr/bin/env bash
 # -----------------------------------------------------------------------------
-<<<<<<< HEAD
 # OmomorFinder installer for Linux: Debian-based (Kali, Ubuntu, Mint, Parrot),
 # Fedora/RHEL-based, Arch-based, openSUSE and Alpine (the package manager is
 # detected automatically).
 #
 # Most distros mark the system Python as "externally managed" (PEP 668), so the
 # tool lives in a private virtual environment (.venv) next to this script and a
-=======
-# OmomorFinder installer for Kali Linux (and other Debian-based distros).
-#
-# Kali marks the system Python as "externally managed" (PEP 668), so the tool
-# lives in a private virtual environment (.venv) next to this script and a
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
 # small launcher is created in ~/.local/bin/omomorfinder.
 #
 # Every important step (apt packages, downloads, files outside this folder)
 # is confirmed first, and every command is printed before it runs.
 #
 # Usage:
-<<<<<<< HEAD
 #   bash install.sh               interactive install
 #   bash install.sh --deep        also install the deep-mode components
 #   bash install.sh --no-deep     never ask about deep mode
 #   bash install.sh -y            accept every default (non-interactive)
 #   bash install.sh --uninstall   remove launcher, .venv, cache and datasets
 #   PYTHON=python3.12 bash install.sh   use a specific interpreter (default: python3)
-=======
-#   ./install.sh               interactive install
-#   ./install.sh --deep        also install the deep-mode components
-#   ./install.sh --no-deep     never ask about deep mode
-#   ./install.sh -y            accept every default (non-interactive)
-#   ./install.sh --uninstall   remove launcher, .venv, cache and datasets
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
 # -----------------------------------------------------------------------------
 set -Eeuo pipefail
 
@@ -104,16 +89,12 @@ cd "$DIR"
 VENV="$DIR/.venv"
 VPY="$VENV/bin/python"
 LAUNCHER="$HOME/.local/bin/omomorfinder"
-<<<<<<< HEAD
 PY="${PYTHON:-python3}"   # interpreter used to build .venv (override with PYTHON=...)
-=======
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
 SUDO=""
 if [ "$(id -u)" -ne 0 ]; then
   if command -v sudo >/dev/null 2>&1; then SUDO="sudo"; fi
 fi
 
-<<<<<<< HEAD
 # ---- distro family -----------------------------------------------------------------
 # The package manager decides the family and the package names. It is used only
 # for system packages (venv support, Chromium libraries), never for Python
@@ -170,8 +151,6 @@ pkg_hint() {
   esac
 }
 
-=======
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
 printf '\n%s%sOmomorFinder%s installer  %s(%s)%s\n' "$B" "$C1" "$R" "$DIM" "$DIR" "$R"
 
 # ---- uninstall ---------------------------------------------------------------------
@@ -193,7 +172,6 @@ if [ -r /etc/os-release ]; then
   # shellcheck disable=SC1091
   . /etc/os-release
   ok "${PRETTY_NAME:-unknown OS}"
-<<<<<<< HEAD
 fi
 if [ -n "$PKG" ]; then ok "$FAMILY"; else warn "$FAMILY: system packages must be installed by hand"; fi
 command -v "$PY" >/dev/null 2>&1 || die "$PY not found: $(pkg_hint "$(python_package)")"
@@ -201,33 +179,16 @@ PYVER="$("$PY" -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1
 "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' \
   || die "Python $PYVER found, 3.11 or newer is required: install a newer one and rerun with PYTHON=python3.12 bash install.sh"
 ok "Python $PYVER ($(command -v "$PY"))"
-=======
-  case "${ID:-}${ID_LIKE:-}" in *kali*|*debian*|*ubuntu*) ;; *) warn "not a Debian-based system: apt steps may not apply" ;; esac
-fi
-command -v python3 >/dev/null 2>&1 || die "python3 not found: apt install python3"
-PYVER="$(python3 -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")')"
-python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' \
-  || die "Python $PYVER found, 3.11 or newer is required"
-ok "Python $PYVER"
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
 
 # ---- 2. venv capability --------------------------------------------------------------
 step "2/7  Virtual environment support"
 # Debian/Kali ship python3 without ensurepip: "python3 -m venv" then creates a
-<<<<<<< HEAD
 # broken environment without pip (other families usually work out of the box).
 # Test it for real in a throw-away directory.
 venv_works() {
   local tmp rc
   tmp="$(mktemp -d)"
   if "$PY" -m venv "$tmp/probe" >/dev/null 2>&1 && "$tmp/probe/bin/python" -m pip --version >/dev/null 2>&1; then
-=======
-# broken environment without pip. Test it for real in a throw-away directory.
-venv_works() {
-  local tmp rc
-  tmp="$(mktemp -d)"
-  if python3 -m venv "$tmp/probe" >/dev/null 2>&1 && "$tmp/probe/bin/python" -m pip --version >/dev/null 2>&1; then
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
     rc=0
   else
     rc=1
@@ -236,7 +197,6 @@ venv_works() {
   return "$rc"
 }
 if venv_works; then
-<<<<<<< HEAD
   ok "$PY can create virtual environments with pip"
 else
   VPKG="$(venv_package)"
@@ -251,15 +211,6 @@ else
         die "package installation failed: $(pkg_hint "$VPKG")"
       fi
     fi
-=======
-  ok "python3 can create virtual environments with pip"
-else
-  warn "python3 cannot create a working virtual environment (python3-venv / python${PYVER}-venv missing)"
-  if [ -z "$SUDO" ] && [ "$(id -u)" -ne 0 ]; then die "install it as root: apt install python${PYVER}-venv"; fi
-  if ask "Install python${PYVER}-venv with apt now? (uses sudo)" Y; then
-    run $SUDO apt-get update -qq
-    run $SUDO apt-get install -y "python${PYVER}-venv" || run $SUDO apt-get install -y python3-venv
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
     venv_works || die "virtual environments still do not work after installing the package"
     ok "virtual environment support installed"
   else
@@ -283,11 +234,7 @@ elif [ -d "$VENV" ]; then
 fi
 if [ ! -d "$VENV" ]; then
   ask "Create the virtual environment in $VENV?" Y || die "installation cancelled"
-<<<<<<< HEAD
   run "$PY" -m venv "$VENV"
-=======
-  run python3 -m venv "$VENV"
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
 fi
 "$VPY" -c 'import sys; sys.exit(0 if sys.prefix != sys.base_prefix else 1)' || die ".venv is not an isolated environment"
 venv_healthy || die "pip is not available inside .venv"
@@ -315,7 +262,6 @@ if [ "$DEEP" = "yes" ]; then
   pip_install -q -e ".[deep]"
   ok "OpenCV, Playwright, sentence-transformers installed"
   info "headless Chromium (~150 MB) is used only to screenshot suspicious pages; no window is opened"
-<<<<<<< HEAD
   if [ "$PKG" = "apt-get" ]; then
     # Playwright installs Chromium's system libraries by itself only through apt.
     if ask "Download headless Chromium now, with its system libraries? (apt, uses sudo)" Y; then
@@ -329,13 +275,6 @@ if [ "$DEEP" = "yes" ]; then
   elif ask "Download headless Chromium now?" Y; then
     run "$VPY" -m playwright install chromium || warn "Chromium not installed: deep mode will skip screenshots"
     info "on $FAMILY its system libraries are not installed automatically: see README, 'Installazione'"
-=======
-  if ask "Download headless Chromium now, with its system libraries? (apt, uses sudo)" Y; then
-    if ! run "$VPY" -m playwright install --with-deps chromium; then
-      warn "system libraries could not be installed, downloading the browser only"
-      run "$VPY" -m playwright install chromium || warn "Chromium not installed: deep mode will skip screenshots"
-    fi
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
   else
     info "skipped: it will be downloaded on the first --deep scan"
   fi
@@ -344,7 +283,6 @@ else
 fi
 
 # ---- 6. launcher and PATH -------------------------------------------------------------------
-<<<<<<< HEAD
 # The launcher runs the tool with the .venv interpreter (no activation needed).
 # Before starting it checks that .venv still works and, if not, explains why
 # in plain words (venv deleted, folder moved, Python upgraded) and how to fix it.
@@ -383,12 +321,6 @@ step "6/7  Command 'omomorfinder'"
 if ask "Create the launcher $LAUNCHER?" Y; then
   run mkdir -p "$HOME/.local/bin"
   write_launcher
-=======
-step "6/7  Command 'omomorfinder'"
-if ask "Create the launcher $LAUNCHER?" Y; then
-  run mkdir -p "$HOME/.local/bin"
-  printf '#!/usr/bin/env bash\nexec "%s" -m omomorfinder "$@"\n' "$VPY" > "$LAUNCHER"
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
   run chmod +x "$LAUNCHER"
   ok "launcher created"
   case ":$PATH:" in

@@ -116,10 +116,7 @@ class Settings:
         ct_enabled (bool): Query Certificate Transparency.
         use_cache (bool): Read from the persistent cache.
         include_mixed_script (bool): Keep mixed-script IDN candidates.
-<<<<<<< HEAD
         trusted (list[str]): ASCII domains declared as owned by the brand.
-=======
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
         user_agent (str): User-Agent header.
         proxy (str | None): Optional HTTP/SOCKS proxy URL for web requests
             (e.g. "socks5://127.0.0.1:9050" for Tor, or Burp).
@@ -147,10 +144,7 @@ class Settings:
     ct_enabled: bool = True
     use_cache: bool = True
     include_mixed_script: bool = False
-<<<<<<< HEAD
     trusted: list[str] = field(default_factory=list)
-=======
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
     user_agent: str = USER_AGENT
     proxy: str | None = None
     vt_api_key: str | None = None

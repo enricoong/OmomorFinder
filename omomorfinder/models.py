@@ -284,7 +284,6 @@ class PageInfo:
         filtered (bool): The response was a block page injected by a local
             web filter / secure proxy (real content unknown, but the
             security vendor already categorised the site as unsafe).
-<<<<<<< HEAD
         linked_hosts (list[str]): External hosts the page links to with
             absolute `<a href>` links (e.g. a country selector).
         alternate_hosts (list[str]): Hosts declared as language/country
@@ -292,8 +291,6 @@ class PageInfo:
         cert_org (str | None): Organisation (O=) in the site's verified TLS
             certificate (only OV/EV certificates carry one).
         cert_names (list[str]): DNS names (SAN) of that certificate.
-=======
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
         error (str | None): Fetch error.
     """
 
@@ -321,13 +318,10 @@ class PageInfo:
     image_urls: list[str] = field(default_factory=list)
     icon_urls: list[str] = field(default_factory=list)
     filtered: bool = False
-<<<<<<< HEAD
     linked_hosts: list[str] = field(default_factory=list)
     alternate_hosts: list[str] = field(default_factory=list)
     cert_org: str | None = None
     cert_names: list[str] = field(default_factory=list)
-=======
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
     error: str | None = None
 
 

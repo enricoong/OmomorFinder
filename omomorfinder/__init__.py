@@ -13,8 +13,4 @@ DEFENSIVE, AVAILABLE).
 __app_name__ = "OmomorFinder"
 # Single source of truth for the version (read by pyproject.toml, --version,
 # the User-Agent and the JSON export). Bump it together with CHANGELOG.md.
-<<<<<<< HEAD
 __version__ = "1.2.0"
-=======
-__version__ = "1.1.0"
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90

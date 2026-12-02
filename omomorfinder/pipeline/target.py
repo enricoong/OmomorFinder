@@ -132,7 +132,6 @@ async def sync_datasets(ctx: ScanContext) -> None:
     r.done("res", f"{len(ctx.resources.tlds())} TLDs, {feeds:,} known-bad hosts")
 
 
-<<<<<<< HEAD
 def prepare_target(ctx: ScanContext, raw: str) -> TargetProfile:
     """
     Turn the user input into an (empty) target profile, without network.
@@ -142,17 +141,6 @@ def prepare_target(ctx: ScanContext, raw: str) -> TargetProfile:
         raw (str): User input (already syntactically validated).
     Returns:
         TargetProfile: Names and suffix filled in, nothing else.
-=======
-async def profile_target(ctx: ScanContext, raw: str) -> TargetProfile:
-    """
-    Profile the legitimate domain: DNS, SPF/DMARC, RDAP/WHOIS, homepage, logos.
-
-    Args:
-        ctx (ScanContext): Scan context.
-        raw (str): User input (already syntactically validated).
-    Returns:
-        TargetProfile: Target analysis.
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
     Raises:
         InputError: When the domain is not registrable / TLD unknown.
     """
@@ -161,7 +149,6 @@ async def profile_target(ctx: ScanContext, raw: str) -> TargetProfile:
     udom, adom, name, suffix, note = parse_target(raw, ctx.resources.psl(), tlds)
     if note:
         ctx.reporter.note(note)
-<<<<<<< HEAD
     return TargetProfile(input=raw, domain=udom, ascii=adom, name=name, suffix=suffix)
 
 
@@ -176,9 +163,6 @@ async def profile_target(ctx: ScanContext, target: TargetProfile) -> TargetProfi
         TargetProfile: The same object, completed.
     """
     udom, adom, name, suffix = target.domain, target.ascii, target.name, target.suffix
-=======
-    target = TargetProfile(input=raw, domain=udom, ascii=adom, name=name, suffix=suffix)
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
     r = ctx.reporter
     r.stage("target", f"Profiling {udom}", 4)
 

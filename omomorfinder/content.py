@@ -25,10 +25,7 @@ from .config import TTL, Settings
 from .models import PageInfo
 from .net import HttpClient, HttpResult
 from .nlp import phishing_keywords
-<<<<<<< HEAD
 from .tlscert import CertInspector
-=======
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
 
 log = logging.getLogger(__name__)
 
@@ -101,7 +98,6 @@ def host_of(url: str | None) -> str:
     return host[4:] if host.startswith("www.") else host
 
 
-<<<<<<< HEAD
 def link_host(base_url: str, href: str) -> str:
     """
     Hostname a link points to, tolerating malformed URLs.
@@ -118,8 +114,6 @@ def link_host(base_url: str, href: str) -> str:
         return ""
 
 
-=======
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
 def count_word(text: str, word: str) -> int:
     """
     Count whole-word, case-insensitive occurrences of a word.
@@ -189,7 +183,6 @@ def analyze_html(html: str, base_url: str, brand_terms: list[str], info: PageInf
     info.obfuscation = [name for name, rx in OBFUSCATION_PATTERNS.items() if rx.search(scripts) or
                         (name == "base64-html" and rx.search(html[:200_000]))]
 
-<<<<<<< HEAD
     # --- outbound links: the sites this one vouches for ---------------------
     # On the *target* these prove ownership of country/language sites
     # (only the brand can edit its own homepage); see scoring.Scorer.
@@ -207,14 +200,6 @@ def analyze_html(html: str, base_url: str, brand_terms: list[str], info: PageInf
     info.linked_hosts = list(dict.fromkeys(h for h in linked if h and h != page_host))[:300]
 
     # --- images for the visual stage ----------------------------------------
-=======
-    # --- images for the visual stage ----------------------------------------
-    icons: list[str] = []
-    for link in soup.find_all("link", href=True):
-        rel = " ".join(link.get("rel") or []).lower()
-        if "icon" in rel and "mask" not in rel:
-            icons.append(urljoin(base_url, link["href"]))
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
     icons.append(urljoin(base_url, "/favicon.ico"))
     images: list[str] = []
     for meta in soup.find_all("meta", content=True):
@@ -246,10 +231,7 @@ def analyze_html(html: str, base_url: str, brand_terms: list[str], info: PageInf
         info.text, info.image_urls, info.icon_urls = "", [], []
         info.has_password = info.has_login_form = info.js_redirect = info.meta_refresh = False
         info.external_form_actions, info.obfuscation = [], []
-<<<<<<< HEAD
         info.linked_hosts, info.alternate_hosts = [], []
-=======
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
         info.error = "intercepted by a local web filter / secure proxy"
         return
     # the page's own hostname (e.g. "postelogin.com" in a footer) is not a brand mention
@@ -305,12 +287,9 @@ class ContentFetcher:
         """
         self.http = http
         self.settings = settings
-<<<<<<< HEAD
         # a direct TLS handshake would bypass --proxy: disabled in that case
         self.certs = CertInspector(http.cache, timeout=min(settings.http_timeout, 8.0),
                                    enabled=not settings.proxy)
-=======
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
 
     async def _get(self, url: str, verify: bool) -> HttpResult:
         """
@@ -374,13 +353,10 @@ class ContentFetcher:
                 await asyncio.to_thread(analyze_html, body, res.final_url or info.url, brand_terms, info)
             except Exception as exc:  # malformed HTML must never break the scan
                 log.debug("html analysis failed for %s: %s", domain, exc)
-<<<<<<< HEAD
         if info.tls_valid and not info.filtered:
             # certificate of the domain itself, else of its own www/other host
             info.cert_org, info.cert_names = await self.certs.inspect(domain)
             final_raw = (urlsplit(res.final_url).hostname or "").lower() if res.final_url else ""
             if not info.cert_names and final_raw and final_raw != domain and same_site(final_raw, domain):
                 info.cert_org, info.cert_names = await self.certs.inspect(final_raw)
-=======
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
         return info

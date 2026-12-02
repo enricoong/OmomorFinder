@@ -11,7 +11,6 @@ e il progetto adotta il [Semantic Versioning](https://semver.org/lang/it/):
 
 ## [Unreleased]
 
-<<<<<<< HEAD
 ## [1.2.0] - 2026-12-02
 
 ### Added
@@ -38,8 +37,6 @@ e il progetto adotta il [Semantic Versioning](https://semver.org/lang/it/):
 - `pyproject.toml` includeva solo il pacchetto principale: le installazioni non editable
   (`pipx install .`, `pip install .`, wheel) erano prive di `omomorfinder.pipeline` e `omomorfinder.ui`.
 
-=======
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
 ## [1.1.0] - 2026-11-25
 
 ### Added

@@ -39,7 +39,6 @@ def labels_before(host: str, domain: str) -> list[str]:
     return [lbl for lbl in host[: -len(domain)].rstrip(".").split(".") if lbl]
 
 
-<<<<<<< HEAD
 def import_ct_names(c: Candidate, target: TargetProfile) -> None:
     """
     Record the subdomains of a candidate already seen in CT certificates.
@@ -103,8 +102,6 @@ async def refresh_from_ct(ctx: ScanContext, target: TargetProfile, cands: list[C
     await gather_limited([one(c) for c in cands if c.ct and c.ct.names], 8)
 
 
-=======
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
 async def scan_one(ctx: ScanContext, c: Candidate, target: TargetProfile) -> None:
     """
     Collect and classify the subdomains of one candidate.
@@ -117,15 +114,7 @@ async def scan_one(ctx: ScanContext, c: Candidate, target: TargetProfile) -> Non
         None
     """
     # 1. hostnames already known from CT certificates
-<<<<<<< HEAD
     import_ct_names(c, target)
-=======
-    for host in (c.ct.names if c.ct else []):
-        if host != c.ascii and host.endswith("." + c.ascii):
-            labels = labels_before(host, c.ascii)
-            c.add_subdomain(host, "ct", brand=brand_in_labels(labels, target.name),
-                            credential=credential_label(labels))
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
     # 2. wildcard detection, then wordlist probing
     c.wildcard_dns = await ctx.dns.is_wildcard_zone(c.ascii)
     words = list(dict.fromkeys([*SUBDOMAIN_WORDS, target.name]))
@@ -147,15 +136,7 @@ async def scan_one(ctx: ScanContext, c: Candidate, target: TargetProfile) -> Non
 
         await gather_limited([probe(w) for w in words], 12)
     # 3. resolve brand / credential subdomains learnt from CT or feeds
-<<<<<<< HEAD
     await resolve_flagged(ctx, c)
-=======
-    for sub in c.subdomains:
-        if (sub.brand or sub.credential) and not sub.ips:
-            status, ips = await ctx.dns.query(sub.name, "A")
-            if status == "ok":
-                sub.ips = ips
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
 
 
 async def analyse_subdomains(ctx: ScanContext, target: TargetProfile, cands: list[Candidate],

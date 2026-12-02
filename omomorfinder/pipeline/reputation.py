@@ -3,27 +3,17 @@ Stage 6: third-party reputation (AbuseIPDB and VirusTotal).
 
 Both APIs have small free quotas, so only the most relevant data is sent:
 deduplicated hosting IPs of the most similar domains (AbuseIPDB) and the
-<<<<<<< HEAD
 highest-scoring non-defensive domains (VirusTotal, paced on its quota and
 run in parallel with the rest of the scan).
-=======
-highest-scoring non-defensive domains (VirusTotal, paced on its quota).
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
 """
 
 from __future__ import annotations
 
-<<<<<<< HEAD
 import asyncio
 from typing import Any
 
 from ..models import Candidate
 from ..scoring import Scorer
-=======
-from typing import Any
-
-from ..models import Candidate
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
 from .context import ScanContext, gather_limited
 
 
@@ -70,7 +60,6 @@ async def check_abuse(ctx: ScanContext, cands: list[Candidate]) -> None:
     r.done("abuse", f"{len(ips)} IPs checked, {bad} with abuse reports")
 
 
-<<<<<<< HEAD
 class VirusTotalWorker:
     """
     Spends the VirusTotal quota while the rest of the scan is still running.
@@ -184,44 +173,3 @@ class VirusTotalWorker:
         if ctx.vt.disabled_reason:
             msg += f" (stopped: {ctx.vt.disabled_reason})"
         r.done("vt", msg)
-=======
-async def check_virustotal(ctx: ScanContext, cands: list[Candidate]) -> None:
-    """
-    Query VirusTotal for the highest-scoring registered candidates.
-
-    Args:
-        ctx (ScanContext): Scan context.
-        cands (list[Candidate]): Registered candidates sorted by score.
-    Returns:
-        None
-    """
-    s = ctx.settings
-    if not ctx.vt.enabled or s.vt_limit <= 0:
-        return
-    todo = cands[: s.vt_limit]
-    if not todo:
-        return
-    r = ctx.reporter
-    eta = len(todo) * 60 / max(s.vt_rate_per_min, 0.1)
-    r.stage("vt", f"VirusTotal (quota-paced, ~{eta / 60:.0f} min)", len(todo))
-
-    async def one(c: Candidate) -> None:
-        """
-        Fetch one VirusTotal report.
-
-        Args:
-            c (Candidate): Candidate.
-        Returns:
-            None
-        """
-        if ctx.vt.enabled:
-            c.vt = await ctx.vt.domain(c.ascii)
-        r.advance("vt", info=c.domain[:40])
-
-    await gather_limited([one(c) for c in todo], 2)
-    flagged = sum(1 for c in todo if c.vt and c.vt.malicious)
-    msg = f"{len(todo)} domains checked, {flagged} flagged"
-    if ctx.vt.disabled_reason:
-        msg += f" (stopped: {ctx.vt.disabled_reason})"
-    r.done("vt", msg)
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90

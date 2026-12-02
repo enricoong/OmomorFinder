@@ -14,10 +14,7 @@ Three sources feed it:
 from __future__ import annotations
 
 import re
-<<<<<<< HEAD
 from typing import Any
-=======
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
 
 import idna
 
@@ -195,23 +192,16 @@ def discover_feed_brand_subdomains(ctx: ScanContext, target: TargetProfile, out:
     return added
 
 
-<<<<<<< HEAD
 async def fetch_ct(ctx: ScanContext, target: TargetProfile) -> dict[str, Any] | None:
     """
     Download the CT log entries of the brand keyword (network part only).
 
     It needs nothing but the target name, so it runs while the lookalikes
     are still being generated.
-=======
-async def discover_ct(ctx: ScanContext, target: TargetProfile, cands: dict[str, Candidate]) -> int:
-    """
-    Discover lookalikes through Certificate Transparency logs.
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
 
     Args:
         ctx (ScanContext): Scan context.
         target (TargetProfile): Target profile.
-<<<<<<< HEAD
     Returns:
         dict[str, Any] | None: Registrable domain -> CtInfo, or None when CT
         is disabled / skipped.
@@ -235,28 +225,14 @@ def merge_ct(ctx: ScanContext, target: TargetProfile, found: dict[str, Any] | No
         ctx (ScanContext): Scan context.
         target (TargetProfile): Target profile.
         found (dict[str, Any] | None): `fetch_ct` result.
-=======
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
         cands (dict[str, Candidate]): Candidate map (updated in place).
     Returns:
         int: Number of newly discovered candidates.
     """
-<<<<<<< HEAD
     if found is None:
         return 0
     r = ctx.reporter
     psl = ctx.resources.psl()
-=======
-    r = ctx.reporter
-    if ctx.settings.fast or not ctx.settings.ct_enabled:
-        return 0
-    if len(target.name) < 4:
-        r.note("CT keyword search skipped: brand keyword shorter than 4 characters", "warn")
-        return 0
-    r.stage("ct", "Searching Certificate Transparency logs", None)
-    psl = ctx.resources.psl()
-    found = await ctx.ct.search_keyword(target.name, psl.registrable)
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
     added = in_sub = 0
     for reg, info in found.items():
         if reg == target.ascii:

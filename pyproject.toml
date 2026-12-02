@@ -49,14 +49,9 @@ dev = [
 [project.scripts]
 omomorfinder = "omomorfinder.cli:main"
 
-<<<<<<< HEAD
 [tool.setuptools.packages.find]
 # Pick up the subpackages too (omomorfinder.pipeline, omomorfinder.ui).
 include = ["omomorfinder", "omomorfinder.*"]
-=======
-[tool.setuptools]
-packages = ["omomorfinder"]
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
 
 [tool.setuptools.dynamic]
 version = { attr = "omomorfinder.__version__" }

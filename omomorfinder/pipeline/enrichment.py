@@ -61,12 +61,8 @@ async def enrich_extra(ctx: ScanContext, c: Candidate) -> None:
         c.urlscan = await ctx.urlscan.search(c.ascii)
 
 
-<<<<<<< HEAD
 async def enrich(ctx: ScanContext, target: TargetProfile, cands: list[Candidate],
                  ready: set[int] | None = None) -> None:
-=======
-async def enrich(ctx: ScanContext, target: TargetProfile, cands: list[Candidate]) -> None:
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
     """
     Enrich every registered / unverified candidate.
 
@@ -74,12 +70,9 @@ async def enrich(ctx: ScanContext, target: TargetProfile, cands: list[Candidate]
         ctx (ScanContext): Scan context.
         target (TargetProfile): Target profile.
         cands (list[Candidate]): Candidates to enrich.
-<<<<<<< HEAD
         ready (set[int] | None): When given, `id(candidate)` is added as soon
             as all of its enrichment steps are finished (lets later stages,
             such as VirusTotal, start on early candidates).
-=======
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
     Returns:
         None
     """
@@ -88,12 +81,9 @@ async def enrich(ctx: ScanContext, target: TargetProfile, cands: list[Candidate]
     web = [c for c in cands if c.dns.ips or c.dns.status == "unknown"]
     extra = cands[:15] if (s.deep or (ctx.urlscan.enabled and s.urlscan_api_key)) else []
     r.stage("enrich", "RDAP/WHOIS, web content, logos", len(cands) + len(web) + len(extra))
-<<<<<<< HEAD
     pending: dict[int, int] = {id(c): 1 for c in cands}  # steps left per candidate
     for c in [*web, *extra]:
         pending[id(c)] += 1
-=======
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
 
     async def guarded(c: Candidate, coro: Any, budget: float) -> None:
         """
@@ -115,12 +105,9 @@ async def enrich(ctx: ScanContext, target: TargetProfile, cands: list[Candidate]
             log.debug("enrich %s failed: %s", c.ascii, exc, exc_info=True)
             c.notes.append(f"enrichment error: {type(exc).__name__}")
         r.advance("enrich", info=c.domain[:40])
-<<<<<<< HEAD
         pending[id(c)] -= 1
         if ready is not None and pending[id(c)] == 0:
             ready.add(id(c))
-=======
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
 
     async def registration(c: Candidate) -> None:
         """

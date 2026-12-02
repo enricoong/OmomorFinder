@@ -1,17 +1,13 @@
 """
 Allow `python -m omomorfinder <target>`.
-<<<<<<< HEAD
 
 When a third-party dependency cannot be imported, the interpreter in use is
 almost always the wrong one (system Python instead of the project's .venv):
 a short, actionable hint replaces the raw traceback.
-=======
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
 """
 
 import sys
 
-<<<<<<< HEAD
 try:
     from .cli import main
 except ModuleNotFoundError as exc:
@@ -27,9 +23,6 @@ except ModuleNotFoundError as exc:
                 "    Rebuild it from the project folder with: bash install.sh\n")
     sys.stderr.write(head + hint)
     sys.exit(1)
-=======
-from .cli import main
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
 
 if __name__ == "__main__":
     sys.exit(main())

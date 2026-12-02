@@ -1,7 +1,6 @@
 """
 Scan orchestrator: chains the stages of the funnel.
 
-<<<<<<< HEAD
     datasets -> [target profile | generation (thread) | CT download]
       -> DNS sweep -> [enrichment (RDAP/WHOIS, web, logos) | subdomains |
                        AbuseIPDB | VirusTotal worker]
@@ -14,12 +13,6 @@ per-host pace, so parallelism shortens the scan without raising the
 request rate towards any single server. VirusTotal, bounded by its quota,
 starts during enrichment and always sends the most dangerous candidate
 known at that moment.
-=======
-    datasets -> target profile -> generation + discovery (feeds, CT)
-      -> DNS sweep -> enrichment (RDAP/WHOIS, web, logos)
-      -> subdomains -> AbuseIPDB -> NLP -> screenshots (deep)
-      -> pre-score -> VirusTotal (top-N) -> final score
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
 
 Each stage lives in its own module of this package and receives the shared
 `ScanContext`; this module only decides the order and what flows between
@@ -37,21 +30,12 @@ from ..models import utcnow
 from ..scoring import Scorer
 from .analysis import screenshot_diff, text_similarity
 from .context import Reporter, ScanContext, ScanResult
-<<<<<<< HEAD
 from .discovery import fetch_ct, generate_candidates, merge_ct
 from .dns_sweep import dns_sweep
 from .enrichment import enrich
 from .reputation import VirusTotalWorker, check_abuse
 from .subdomains import analyse_subdomains, refresh_from_ct
 from .target import prepare_target, profile_target, sync_datasets
-=======
-from .discovery import discover_ct, generate_candidates
-from .dns_sweep import dns_sweep
-from .enrichment import enrich
-from .reputation import check_abuse, check_virustotal
-from .subdomains import analyse_subdomains
-from .target import profile_target, sync_datasets
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
 
 
 class Scanner:
@@ -92,7 +76,6 @@ class Scanner:
         t0, started = time.monotonic(), utcnow()
         try:
             await sync_datasets(ctx)
-<<<<<<< HEAD
             target = prepare_target(ctx, domain)
             result = ScanResult(target=target, started=started)
 
@@ -110,24 +93,10 @@ class Scanner:
             seen = {id(c) for c in first_wave}
             await dns_task
             if merge_ct(ctx, target, ct_found, cands):
-=======
-            target = await profile_target(ctx, domain)
-            result = ScanResult(target=target, started=started)
-
-            cands, result.generated = generate_candidates(ctx, target)
-            first_wave = list(cands.values())
-            # CT discovery (slow, remote) runs while DNS resolves the
-            # generated candidates; its discoveries are resolved afterwards.
-            ct_task = asyncio.create_task(discover_ct(ctx, target, cands))
-            await dns_sweep(ctx, first_wave)
-            if await ct_task:
-                seen = {id(c) for c in first_wave}
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
                 await dns_sweep(ctx, [c for c in cands.values() if id(c) not in seen],
                                 "DNS sweep (CT discoveries)")
             result.discovered = len(cands) - result.generated
 
-<<<<<<< HEAD
             scorer = Scorer(target, s.trusted)
             everything = list(cands.values())
             if not s.fast:
@@ -155,22 +124,6 @@ class Scanner:
                 finally:
                     if not vt_task.done():  # an error elsewhere: stop the worker
                         vt_task.cancel()
-=======
-            scorer = Scorer(target)
-            everything = list(cands.values())
-            if not s.fast:
-                live = [c for c in everything if c.dns.status in ("registered", "unknown")]
-                await enrich(ctx, target, live)
-                registered = [c for c in live if c.registered]
-                await analyse_subdomains(ctx, target, registered)
-                await check_abuse(ctx, registered)
-                await text_similarity(ctx, target, registered)
-                self._rank(scorer, registered)
-                if s.deep:
-                    await screenshot_diff(ctx, target, registered)
-                    self._rank(scorer, registered)
-                await check_virustotal(ctx, [c for c in registered if c.category != "DEFENSIVE"])
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
 
             for c in everything:
                 scorer.score(c)
@@ -182,10 +135,7 @@ class Scanner:
             result.settings = {
                 "profile": s.profile, "tld_mode": s.tld_mode, "keyboard": s.keyboard,
                 "vt_limit": s.vt_limit, "abuse_limit": s.abuse_limit, "whois_limit": s.whois_limit,
-<<<<<<< HEAD
                 "trusted": s.trusted,
-=======
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
             }
             return result
         finally:

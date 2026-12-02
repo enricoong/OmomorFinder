@@ -11,18 +11,13 @@ cambio TLD, brand usato nei sottodomini), scopre quelli già registrati e assegn
 | `SUSPICIOUS` | molti segnali di rischio (registrazione recente, MX attivo, logo simile, sottodomini "login"...) |
 | `PARKED`     | pagina parcheggiata / in vendita / pagina di default: rischio latente |
 | `COMPETITOR` | contenuto semanticamente simile ma senza brand né login |
-<<<<<<< HEAD
 | `DEFENSIVE`  | dominio dell'azienda stessa: sito nazionale ufficiale o registrazione difensiva (vedi [Domini del brand](#domini-del-brand-siti-nazionali-ufficiali)) |
-=======
-| `DEFENSIVE`  | probabile registrazione difensiva dell'azienda stessa (stesso intestatario, NS, redirect al sito) |
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
 | `REGISTERED` | registrato, pochi segnali |
 | `UNVERIFIED` | stato DNS non determinabile (TLD wildcard / timeout) |
 | `AVAILABLE`  | libero: candidato per una registrazione difensiva |
 
 Livelli di pericolosità: **80+ CRITICAL**, **60+ HIGH**, **40+ MEDIUM**, **20+ LOW**, sotto 20 INFO.
 
-<<<<<<< HEAD
 ## Installazione
 
 Requisiti: **Linux**, **Python ≥ 3.11**, `git`, `bash`. Le librerie Python vengono installate in un
@@ -49,7 +44,7 @@ variabile `PYTHON` (es. `PYTHON=python3.11 bash install.sh`).
 ### 2. Installer
 
 ```bash
-git clone <URL-del-repository> OmomorFinder && cd OmomorFinder
+git clone https://github.com/enricoong/omomorfinder.git OmomorFinder && cd OmomorFinder
 bash install.sh                 # interattivo: chiede conferma prima di ogni passaggio importante
 bash install.sh --deep          # include subito i componenti --deep (screenshot, OpenCV, NLP)
 bash install.sh -y --no-deep    # non interattivo, solo profili fast/standard
@@ -69,6 +64,16 @@ e, in 7 passi numerati, mostra ogni comando prima di eseguirlo:
    (`~/.zshrc` o `~/.bashrc`; con fish: `fish_add_path ~/.local/bin`);
 7. scarica i dataset, crea il modello delle chiavi API e fa un self-test.
 
+### Aggiornare
+
+```bash
+cd OmomorFinder && git pull     # scarica l'ultima versione
+bash install.sh                 # solo se è cambiato pyproject.toml (nuove dipendenze)
+```
+
+`.venv`, dataset, cache e chiavi API (`~/.config/omomorfinder/.env`) non sono versionati:
+`git pull` non li tocca.
+
 ### 3. Modalità `--deep` fuori da Debian
 
 Su Debian-based Playwright installa da solo le librerie di sistema di Chromium. Sulle altre
@@ -84,38 +89,11 @@ famiglie va fatto a mano (se uno screenshot fallisce, l'errore di Playwright ind
 ### Alternativa: pipx
 
 ```bash
-pipx install "git+<URL-del-repository>@v1.2.0"
-=======
-## Installazione (Kali Linux)
-
-```bash
-bash install.sh              # interattivo: chiede conferma prima di ogni passaggio importante
-bash install.sh --deep       # include subito i componenti --deep (screenshot, OpenCV, NLP)
-bash install.sh -y --no-deep # non interattivo, solo profili fast/standard
-bash install.sh --uninstall  # rimuove launcher, .venv, cache e dataset
-```
-
-L'installer, in 7 passi numerati, mostra ogni comando prima di eseguirlo e:
-
-1. controlla sistema e Python (≥ 3.11);
-2. **verifica davvero** che `python3 -m venv` funzioni (su Kali/Debian manca spesso
-   `python3-venv`: in quel caso propone di installarlo con apt);
-3. crea `.venv` (o riusa quello esistente, o ricrea quello rotto) e verifica che sia isolato e abbia pip;
-4. installa le dipendenze e controlla che si importino;
-5. chiede se installare la modalità `--deep` (~1,5 GB: OpenCV, Playwright + Chromium headless, PyTorch CPU);
-6. crea il comando `omomorfinder` in `~/.local/bin` e, se serve, lo aggiunge al `PATH` (`~/.zshrc` su Kali);
-7. scarica i dataset, crea il modello delle chiavi API e fa un self-test.
-
-In alternativa, una volta pubblicato su un repository git, con [pipx](https://pipx.pypa.io):
-
-```bash
-pipx install "git+<URL-del-repository>@v1.1.0"
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
-pipx install "omomorfinder[deep] @ git+<URL-del-repository>"
+pipx install "git+https://github.com/enricoong/omomorfinder.git@v1.2.0"
+pipx install "omomorfinder[deep] @ git+https://github.com/enricoong/omomorfinder.git"
 omomorfinder --setup
 ```
 
-<<<<<<< HEAD
 ### Problemi comuni
 
 | Messaggio | Causa e soluzione |
@@ -128,9 +106,6 @@ omomorfinder --setup
 ### Chiavi API
 
 Facoltative, in `~/.config/omomorfinder/.env` (oppure `.env` nella cartella corrente):
-=======
-Chiavi API facoltative in `~/.config/omomorfinder/.env` (oppure `.env` nella cartella corrente):
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
 
 ```ini
 VT_API_KEY=...          # VirusTotal (free: 4 req/min)
@@ -147,10 +122,7 @@ omomorfinder example.com --fast --tlds all  # solo generazione + DNS, tutti i TL
 omomorfinder example.com --all              # mostra la pericolosità di OGNI dominio analizzato
 omomorfinder example.com -o risultati       # salva anche JSON + CSV
 omomorfinder example.com --no-activity      # nasconde il pannello dei comandi in esecuzione
-<<<<<<< HEAD
 omomorfinder example.com --trusted example.it,example.de   # domini che sai essere dell'azienda
-=======
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
 omomorfinder --help
 ```
 
@@ -169,7 +141,6 @@ Nell'output finale ogni dominio ha:
 - nelle schede di dettaglio, la scomposizione completa del punteggio, i sottodomini trovati
   e i dati osservati (IP, NS, MX, registrar, pagina, logo).
 
-<<<<<<< HEAD
 ## Domini del brand (siti nazionali ufficiali)
 
 Un sito nazionale ufficiale (es. `lavazza.it` per `lavazza.com`) ha login, logo e testo del brand:
@@ -217,16 +188,6 @@ corso, inviando a ogni turno il dominio più pericoloso noto in quel momento (pr
 con punteggio ≥ 40, poi tutti); salta i domini del brand e quelli già confermati dai feed.
 Con `--vt-limit N` scegli quanti domini inviare (25 di default ≈ 6-7 minuti di quota).
 
-=======
-## Pipeline
-
-```
-dataset ─► profilo target ─► generazione + scoperta (feed, CT, brand nei sottodomini) ─► DNS
-        ─► RDAP/WHOIS ∥ web+loghi ∥ CT/urlscan ─► sottodomini ─► AbuseIPDB ─► NLP
-        ─► screenshot (deep) ─► pre-score ─► VirusTotal (top-N) ─► score finale
-```
-
->>>>>>> d111e93ed5b464089799d01c236063234abc4f90
 Ogni stadio lavora solo sui domini sopravvissuti allo stadio precedente: migliaia di permutazioni
 diventano poche decine di analisi costose.
 
