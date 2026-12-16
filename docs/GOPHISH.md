@@ -63,11 +63,15 @@ Dovresti vedere `● Gophish reachable at …` con il conteggio di profili SMTP,
 ## 4. Il flusso completo
 
 ```bash
-# 1) scansiona il dominio aziendale e salva i risultati (serve il JSON)
+# 1) scansiona il dominio aziendale e salva i risultati
 omomorfinder esempio.com -o risultati
 
-# 2) prepara la campagna sul lookalike trovato e caricala su Gophish (NON invia, NON lancia)
-omomorfinder campaign --from-scan risultati/esempio.com-*.json --push
+# 2) prepara la campagna sul lookalike trovato e caricala su Gophish (NON invia)
+omomorfinder campaign --from-scan risultati --push
+
+# 3) per vedere la landing servita e fare prove realistiche: crea la campagna con un
+#    profilo che NON consegna. Nessuna e-mail parte; l'output stampa il link da visitare.
+omomorfinder campaign --from-scan risultati --create-campaign
 
 # dominio/brand espliciti, senza scansione:
 omomorfinder campaign --spoof acrne.com --brand-domain acme.com --push
@@ -75,7 +79,8 @@ omomorfinder campaign --spoof acrne.com --brand-domain acme.com --push
 
 Cosa fa ogni opzione:
 
-- `--from-scan FILE` — riusa brand e domini lookalike della scansione (sceglie i più pericolosi).
+- `--from-scan PATH` — riusa brand e domini lookalike della scansione. Accetta un file, una **cartella**
+  (usa la scansione più recente: basta `--from-scan risultati`) o un glob.
 - `--spoof LISTA|@FILE` — dominio/i lookalike da usare come mittente e host del link.
 - `--brand-domain` / `--brand` — il dominio legittimo e il nome del brand (dedotti dallo scan se assenti).
 - `-r FILE` — destinatari (una e-mail per riga o CSV con colonne
@@ -85,8 +90,13 @@ Cosa fa ogni opzione:
 - `--landing-style login|awareness` — landing di login realistica (default) o pagina di debrief.
 - `--landing FILE` — una tua landing page HTML al posto di quelle integrate.
 - `--scenario ID` / `--list-scenarios` — forza un pretesto per tutti / elenca i pretesti.
-- `--push` — carica su Gophish **landing page, template e gruppi**. **Non crea campagne, non invia.**
+- `--push` — carica su Gophish **landing page, template e gruppi**. Non crea campagne, non invia.
   Rieseguirlo aggiorna gli oggetti con lo stesso nome.
+- `--create-campaign` — oltre al push, **crea la campagna** usando un profilo SMTP che **non consegna**
+  (host locale morto, porta 1): Gophish accetta la campagna e **serve la landing page**, i click sono
+  tracciati, ma **nessuna e-mail può partire**. L'output stampa il **link della/e landing page**.
+- `--phish-url URL` — indirizzo base del phishing server per i link landing (default:
+  `http://<host di GOPHISH_URL>`, es. `--phish-url http://<ip-della-VM>`).
 - `-o DIR` — esporta anche i file in locale (anteprime `.html`/`.txt`, `landing.html`, gli oggetti
   `.json` e un `README.txt`).
 
@@ -107,17 +117,23 @@ Dopo `--push`, in Gophish trovi gli oggetti pronti. Da screenshottare per l'ente
   vede la campagna "pronta da lanciare" — **non premere Launch**: la campagna reale non fa parte di
   questo progetto.
 
-Il file `campaign.json` (con `-o`) documenta la campagna che *verrebbe* creata (quale template, pagina
-e gruppo collega): serve da riferimento scritto, **non viene caricato** da OmomorFinder.
+Con `--create-campaign` la campagna viene creata davvero (ma con un profilo che non consegna): la
+landing page è quindi **servita** e puoi visitarla dal **link stampato in output**
+(`http://<phish-url>/?rid=...`), cliccare, vedere il form e i click tracciati — il tutto senza che
+parta alcuna e-mail. Imposta `--phish-url` all'indirizzo della VM se il default non è raggiungibile.
+
+Il file `campaign.json` (con `-o`) documenta la campagna (quale template, pagina e gruppo collega):
+serve da riferimento scritto, **non viene caricato** da OmomorFinder.
 
 ---
 
 ## 6. Profilo SMTP e DNS (solo per completezza visiva)
 
-- **Sending profile**: OmomorFinder **non** lo crea e non vede mai credenziali di posta. Se vuoi che il
-  form "New Campaign" sia completo nello screenshot, creane uno a mano in Gophish (es. un mailserver di
-  test come [Mailpit](https://github.com/axllent/mailpit) su `127.0.0.1:1025`, senza autenticazione).
-  Non serve per lo staging.
+- **Sending profile**: con `--push` OmomorFinder **non** crea profili SMTP e non vede mai credenziali di
+  posta. Con `--create-campaign` crea automaticamente un profilo **che non consegna** (host locale morto),
+  usato solo perché Gophish richiede un sending profile per una campagna — non invia nulla. Se un giorno
+  volessi un invio reale e contenuto (fuori dallo scopo di questo progetto), creeresti a mano un profilo
+  verso un mailserver di test come [Mailpit](https://github.com/axllent/mailpit) (`127.0.0.1:1025`).
 - **DNS**: perché, in una campagna reale, il link risolva al phishing server, il dominio lookalike
   andrebbe puntato all'IP della VM (resolver di laboratorio o file `hosts` dei bersagli). In questo
   flusso di sola anteprima non è necessario.

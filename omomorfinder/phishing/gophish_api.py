@@ -6,12 +6,12 @@ Gophish (https://getgophish.com) exposes an admin API, by default on
 the objects built in `gophish.py` - landing page, e-mail templates and target
 groups - so a campaign can be *staged* in Gophish and reviewed/screenshotted.
 
-SAFETY BY DESIGN - this client deliberately knows nothing about the
-``/api/campaigns/`` collection: creating a campaign object in Gophish is what
-makes it send e-mail, and this tool never sends. The only collections it can
-touch are templates, pages and groups (read/write) and smtp (read-only, to
-list existing sending profiles). There is no way, through this client, to
-launch a campaign.
+SAFETY MODEL - this tool never delivers e-mail. It stages templates, the
+landing page and target groups, and it can also create a campaign so the
+landing page is actually served and clicks are tracked for realistic testing -
+but only paired with a *non-delivering* sending profile (a dead local SMTP host
+on port 1). Gophish accepts the campaign and serves the landing page while every
+send attempt fails at once, so nothing can reach a real inbox.
 
 Authentication uses the API key from the Gophish *Account Settings* page, sent
 as ``Authorization: Bearer <key>``. Because the admin certificate is usually
@@ -28,13 +28,15 @@ from typing import Any
 
 import httpx
 
-# Gophish REST collections this client is allowed to use. "campaigns" is
-# intentionally absent: this tool stages objects but never launches (sends).
+# Gophish REST collections this client uses. A campaign is only ever created
+# together with a non-delivering sending profile (see gophish.null_sending_profile),
+# so nothing can be delivered.
 _PATHS: dict[str, str] = {
     "templates": "/api/templates/",
     "pages": "/api/pages/",
     "groups": "/api/groups/",
     "smtp": "/api/smtp/",
+    "campaigns": "/api/campaigns/",
 }
 
 DEFAULT_URL = "https://localhost:3333"
@@ -164,8 +166,8 @@ class GophishClient:
         Create one object.
 
         Args:
-            kind (str): Collection name (templates/pages/groups only; "smtp" is
-                read-only here and "campaigns" is not supported on purpose).
+            kind (str): Collection name (templates/pages/groups/smtp/campaigns).
+                A campaign is only created with a non-delivering sending profile.
             payload (dict): Object to create.
         Returns:
             dict: The created object (with its new id).

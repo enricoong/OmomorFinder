@@ -39,6 +39,34 @@ _SAFE = re.compile(r"[^a-z0-9]+")
 # create a real sending profile in Gophish before any (manual) launch.
 PLACEHOLDER_SMTP = "CONFIGURE-BEFORE-USE"
 
+# Name of the auto-created non-delivering sending profile used by --create-campaign.
+NO_SEND_SMTP = "OmomorFinder - no-send (lab)"
+
+
+def null_sending_profile(name: str = NO_SEND_SMTP) -> dict:
+    """
+    Build a Gophish sending profile that cannot deliver any e-mail.
+
+    It points at a dead local SMTP endpoint (127.0.0.1:1): Gophish accepts it and
+    will create a campaign (so the landing page is served and clicks are tracked),
+    but every send attempt fails immediately and nothing can leave the machine.
+
+    Args:
+        name (str): Profile name.
+    Returns:
+        dict: A Gophish `/api/smtp/` object.
+    """
+    return {
+        "name": name,
+        "interface_type": "SMTP",
+        "host": "127.0.0.1:1",
+        "from_address": "no-reply@invalid.test",
+        "ignore_cert_errors": True,
+        "username": "",
+        "password": "",
+        "headers": [],
+    }
+
 
 def _slug(text: str) -> str:
     """
@@ -169,21 +197,21 @@ def group_payload(campaign: Campaign, email: GeneratedEmail,
 def campaign_payload(campaign: Campaign, email: GeneratedEmail, *,
                      smtp_name: str = PLACEHOLDER_SMTP, url: str = "") -> dict:
     """
-    Build a Gophish campaign object - for documentation only.
+    Build a Gophish campaign object.
 
-    This is written to ``campaign.json`` so the intended campaign (which
-    template, page and group it would tie together) is on record. It is NEVER
-    posted to Gophish by this tool: creating this object is what triggers
-    sending, which only a human does, in the Gophish UI, if authorised.
+    Used two ways: written to ``campaign.json`` as documentation of the intended
+    campaign (with the ``PLACEHOLDER_SMTP`` name), and posted to Gophish by
+    ``--create-campaign`` paired with the non-delivering `null_sending_profile`
+    so the landing page is served without any e-mail being delivered.
 
     Args:
         campaign (Campaign): The campaign.
         email (GeneratedEmail): The segment's e-mail.
-        smtp_name (str): Placeholder sending-profile name (to fill in by hand).
-        url (str): Base URL where the phishing server would be reached; empty
+        smtp_name (str): Sending-profile name (the no-send profile when created).
+        url (str): Base URL of the phishing server victims would reach; empty
             means "the lookalike domain", filled per segment by the exporter.
     Returns:
-        dict: A Gophish `/api/campaigns/` object (documentation only).
+        dict: A Gophish `/api/campaigns/` object.
     """
     return {
         "name": template_name(campaign, email),

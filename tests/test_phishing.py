@@ -13,7 +13,7 @@ import json
 import pytest
 
 from omomorfinder.phishing.campaign import CampaignError, build_campaign, fill
-from omomorfinder.phishing.cli import _resolve_brand, _spoofs_from_scan
+from omomorfinder.phishing.cli import _load_scan, _resolve_brand, _spoofs_from_scan
 from omomorfinder.phishing.gophish import export_gophish, page_payload
 from omomorfinder.phishing.landing import build_awareness_landing, build_login_landing
 from omomorfinder.phishing.recipients import RecipientError, parse_recipients, sample_recipients
@@ -136,6 +136,16 @@ def test_spoofs_from_scan_prefers_threats():
     assert _spoofs_from_scan(scan)[:2] == ["acme-login.com", "acrne.com"]
     brand, domain = _resolve_brand(type("A", (), {"brand": None, "brand_domain": None})(), scan)
     assert (brand, domain) == ("Acme", "acme.com")
+
+
+def test_from_scan_accepts_directory_and_dotted_glob(tmp_path):
+    """--from-scan resolves a directory (newest) and a dotted glob (underscore fallback)."""
+    scan = {"target": {"domain": "acme.it", "name": "Acme"}, "candidates": []}
+    (tmp_path / "acme_it-20260101-000000.json").write_text(json.dumps(scan), encoding="utf-8")
+    # a directory -> the newest scan JSON in it
+    assert _load_scan(tmp_path)["target"]["domain"] == "acme.it"
+    # a glob with the dotted domain -> resolved via the dot->underscore fallback
+    assert _load_scan(tmp_path / "acme.it-*.json")["target"]["domain"] == "acme.it"
 
 
 def test_landings_escape_html():

@@ -75,6 +75,8 @@ class Scanner:
         """
         ctx = self.ctx
         t0, started = time.monotonic(), utcnow()
+        if ctx.settings.wait_limit_enabled:
+            ctx.external_deadline = asyncio.get_running_loop().time() + ctx.settings.wait_limit
         try:
             await sync_datasets(ctx)
             target = prepare_target(ctx, domain)

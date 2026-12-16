@@ -172,6 +172,11 @@ def build_parser() -> argparse.ArgumentParser:
     net.add_argument("--abuse-limit", type=int, default=80, metavar="N", help="max IPs sent to AbuseIPDB (80)")
     net.add_argument("--whois-limit", type=int, default=40, metavar="N",
                      help="max uncached queries per port-43 WHOIS server, most relevant first (40)")
+    net.add_argument("--wait-limit", type=float, default=None, metavar="SEC",
+                     help="time budget for external reputation lookups (VirusTotal/AbuseIPDB): "
+                          "when exceeded they stop and the scan continues (default 300)")
+    net.add_argument("--disable-wait-limit", action="store_true",
+                     help="no time budget: let VirusTotal/AbuseIPDB run as long as they need")
     net.add_argument("--no-cache", action="store_true", help="ignore cached answers (they are still refreshed)")
 
     out = p.add_argument_group("output")
@@ -240,6 +245,10 @@ def settings_from_args(args: argparse.Namespace) -> Settings:
     s.abuse_limit = max(0, args.abuse_limit)
     # --skip whois: cached answers are still used, no new port-43 query
     s.whois_limit = 0 if "whois" in s.skip else max(0, args.whois_limit)
+    if args.disable_wait_limit:
+        s.wait_limit_enabled = False
+    elif args.wait_limit is not None:
+        s.wait_limit = max(0.0, args.wait_limit)
     s.use_cache = not args.no_cache
     s.load_api_keys()
     s.build_rate_rules()

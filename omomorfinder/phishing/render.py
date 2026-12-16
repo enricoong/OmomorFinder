@@ -61,15 +61,14 @@ class CampaignRenderer:
 
     def disclaimer(self) -> None:
         """
-        Print the simulation-only notice. Always shown, first.
+        Print the one-line simulation notice. Always shown, first.
 
         Returns:
             None
         """
         text = Text.assemble(
-            ("  ⚠  SIMULAZIONE DIDATTICA  ", "bold black on #ffd000"),
-            ("  Nessuna e-mail inviata, nessuna campagna lanciata, nessun dato raccolto. ", "bold #ffd000"),
-            ("Solo contenuti per un test di awareness autorizzato.", MUTED),
+            ("  simulazione didattica autorizzata ", f"bold {PALETTE[0]}"),
+            ("· nessuna e-mail inviata", MUTED),
         )
         self.console.print(Padding(text, (1, 0, 0, 0)))
 
@@ -154,10 +153,6 @@ class CampaignRenderer:
                                              (f"{len(outputs)} files for Gophish", f"bold {PALETTE[0]}")))
             for path in outputs:
                 self.console.print(Text.assemble(("     ", ""), (path, f"{ACCENT}")))
-        self.console.print(Padding(Text(
-            "Ricorda: nessuna e-mail inviata e nessuna campagna creata. Carica i contenuti nel tuo "
-            "Gophish autorizzato con --push, poi raccogli gli screenshot per l'ente.", style=MUTED),
-            (1, 2, 1, 2)))
 
     def render(self, campaign: Campaign, outputs: list[str]) -> None:
         """

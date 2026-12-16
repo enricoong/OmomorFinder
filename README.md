@@ -199,24 +199,28 @@ campagna reale. **Non invia e-mail, non lancia nessuna campagna e non raccoglie 
 solo i contenuti (template, landing page, gruppi) e li mette in Gophish pronti da guardare.
 
 ```bash
-# 1) scansione del dominio aziendale, salva i risultati (serve il JSON)
+# 1) scansione del dominio aziendale, salva i risultati
 omomorfinder example.com -o risultati
 
-# 2) prepara la campagna sul lookalike trovato e caricala su Gophish (NON invia, NON lancia)
-omomorfinder campaign --from-scan risultati/example.com-*.json --push
+# 2) prepara la campagna sul lookalike trovato e caricala su Gophish (NON invia)
+omomorfinder campaign --from-scan risultati --push
 
-# in alternativa, dominio e brand espliciti:
+# 3) per vedere la landing servita e fare prove realistiche: crea la campagna con un
+#    profilo che NON consegna (nessuna e-mail parte). L'output stampa il link da visitare.
+omomorfinder campaign --from-scan risultati --create-campaign
+
+# dominio/brand espliciti, oppure solo file locali da screenshottare:
 omomorfinder campaign --spoof acrne.com --brand-domain acme.com --push
-
-# solo file locali da aprire/screenshottare, senza toccare Gophish:
 omomorfinder campaign --spoof acrne.com --brand-domain acme.com -o out
 ```
 
-Opzioni principali: `--from-scan` / `--spoof` (dominio lookalike), `-r FILE` (destinatari; senza, un
-gruppo campione su `example.com`), `--landing-style login|awareness`, `--scenario`/`--list-scenarios`,
-`--check` (verifica connessione). Configurazione Gophish via `GOPHISH_URL` / `GOPHISH_API_KEY`
-(ambiente o `.env`). La garanzia "niente invio" è nel codice: nessun client SMTP e il client REST non
-conosce la collezione delle campagne; la landing ha sempre la cattura credenziali/password disattivata.
+Opzioni principali: `--from-scan PATH` (file, **cartella** o glob — la scansione più recente) /
+`--spoof` (dominio lookalike), `-r FILE` (destinatari; senza, un gruppo campione su `example.com`),
+`--landing-style login|awareness`, `--create-campaign` (+ `--phish-url`), `--scenario` /
+`--list-scenarios`, `--check`. Configurazione Gophish via `GOPHISH_URL` / `GOPHISH_API_KEY` (ambiente o
+`.env`). La garanzia "niente invio" è nel codice: nessun client SMTP, e la campagna — quando creata — è
+legata a un profilo SMTP che non può consegnare; la landing ha sempre la cattura credenziali/password
+disattivata.
 
 ## Domini del brand (siti nazionali ufficiali)
 
@@ -290,6 +294,9 @@ diventano poche decine di analisi costose.
   segnali di limitazione, poi riaccelera); al massimo `--whois-limit` query per server, iniziando
   dai domini più rilevanti; risposte in cache per 24 h;
 - crt.sh e WHOIS hanno un circuit breaker: un servizio in difficoltà viene lasciato in pace;
+- **budget di tempo per i servizi esterni**: VirusTotal e AbuseIPDB hanno un tetto di 5 minuti
+  (default); allo scadere si fermano e la scansione prosegue con il resto. Cambialo con
+  `--wait-limit SECONDI` o toglilo con `--disable-wait-limit`;
 - coalescenza delle richieste identiche e cache a due livelli (RAM + SQLite in `~/.cache/omomorfinder`).
 
 ## Struttura del codice

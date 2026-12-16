@@ -78,15 +78,6 @@ def test_upsert_replaces_same_name():
     assert ("DELETE", "/api/pages/1") in fake.calls
 
 
-def test_client_has_no_campaigns_path():
-    """The client cannot address the campaigns collection at all (no launch)."""
-    client = _client(_FakeGophish().handler)
-    with pytest.raises(KeyError):
-        client.list("campaigns")
-    with pytest.raises(KeyError):
-        client.create("campaigns", {"name": "x"})
-
-
 def test_ping_rejects_bad_key():
     """A 401 is turned into a clear GophishError about the API key."""
     def handler(_request: httpx.Request) -> httpx.Response:
@@ -114,10 +105,19 @@ def test_http_error_includes_status():
         _client(handler).create("groups", {"name": "g"})
 
 
-def test_push_flow_stages_but_never_sends(monkeypatch):
-    """--push creates page/templates/groups; no campaign is ever created."""
-    import io
+def _push_args(**over):
+    """Build an argparse.Namespace for _push_to_gophish with sane defaults."""
     from argparse import Namespace
+
+    base = dict(push=True, create_campaign=False, phish_url=None,
+                gophish_url=None, verify_tls=False)
+    base.update(over)
+    return Namespace(**base)
+
+
+def _run_push(monkeypatch, args, people=None):
+    """Run _push_to_gophish against a fake Gophish; return (fake, client, rc)."""
+    import io
 
     from rich.console import Console
 
@@ -125,18 +125,40 @@ def test_push_flow_stages_but_never_sends(monkeypatch):
     from omomorfinder.phishing.campaign import build_campaign
     from omomorfinder.phishing.recipients import parse_recipients
 
-    people = parse_recipients("a@x.com,Al,,finance,\nb@x.com,Bo,,it,\n")
+    people = people or parse_recipients("a@x.com,Al,,finance,\nb@x.com,Bo,,it,\n")
     camp = build_campaign(people, brand="Acme", brand_domain="acme.com", spoof_domains=["acme-1.com"])
     fake = _FakeGophish()
     client = _client(fake.handler)
-    monkeypatch.setattr(cli, "_connect", lambda args: client)
-    args = Namespace(push=True, gophish_url=None, verify_tls=False)
-
+    monkeypatch.setattr(cli, "_connect", lambda a: client)
     rc = cli._push_to_gophish(args, camp, people, Console(file=io.StringIO()))
+    return fake, client, rc
+
+
+def test_push_flow_stages_but_never_sends(monkeypatch):
+    """Plain --push creates page/templates/groups; no campaign, no profile."""
+    fake, client, rc = _run_push(monkeypatch, _push_args())
     assert rc == 0
     assert len(client.list("pages")) == 1
     assert len(client.list("templates")) == 2
     assert len(client.list("groups")) == 2
-    assert not fake.store.get("campaigns")  # nothing was launched / sent
-    # The client never even attempted to POST a campaign.
+    assert not fake.store.get("campaigns")   # no campaign created
+    assert not fake.store.get("smtp")        # no sending profile created
     assert not any(m == "POST" and "campaigns" in p for m, p in fake.calls)
+
+
+def test_create_campaign_uses_non_delivering_profile(monkeypatch):
+    """--create-campaign makes a campaign bound to a dead (no-send) SMTP profile."""
+    from omomorfinder.phishing.gophish import NO_SEND_SMTP
+
+    fake, client, rc = _run_push(
+        monkeypatch, _push_args(create_campaign=True, phish_url="http://lab.test"))
+    assert rc == 0
+    # A non-delivering sending profile was created (dead local SMTP host).
+    smtp = client.list("smtp")
+    assert len(smtp) == 1 and smtp[0]["host"] == "127.0.0.1:1"
+    assert smtp[0]["name"] == NO_SEND_SMTP
+    # One campaign per segment, each bound to that profile and the phishing URL.
+    campaigns = client.list("campaigns")
+    assert len(campaigns) == 2
+    assert all(c["smtp"]["name"] == NO_SEND_SMTP for c in campaigns)
+    assert all(c["url"] == "http://lab.test" for c in campaigns)

@@ -40,16 +40,19 @@ async def check_abuse(ctx: ScanContext, cands: list[Candidate]) -> None:
     r = ctx.reporter
     r.stage("abuse", "AbuseIPDB reputation", len(ips))
     reports: dict[str, Any] = {}
+    loop = asyncio.get_running_loop()
 
     async def one(ip: str) -> None:
         """
-        Check one IP.
+        Check one IP (skipped once the external time budget is spent).
 
         Args:
             ip (str): IP address.
         Returns:
             None
         """
+        if ctx.external_deadline is not None and loop.time() >= ctx.external_deadline:
+            return
         reports[ip] = await ctx.abuse.check(ip)
         r.advance("abuse", info=ip)
 
@@ -57,7 +60,8 @@ async def check_abuse(ctx: ScanContext, cands: list[Candidate]) -> None:
     for c in cands:
         c.abuse = [reports[ip] for ip in c.dns.a[:2] if reports.get(ip)]
     bad = sum(1 for rep in reports.values() if rep and rep.score >= 25)
-    r.done("abuse", f"{len(ips)} IPs checked, {bad} with abuse reports")
+    note = "" if len(reports) == len(ips) else f" (time limit reached, {len(ips) - len(reports)} skipped)"
+    r.done("abuse", f"{len(reports)} IPs checked, {bad} with abuse reports{note}")
 
 
 class VirusTotalWorker:
@@ -150,10 +154,18 @@ class VirusTotalWorker:
         r.stage("vt", f"VirusTotal (quota {s.vt_rate_per_min:g}/min, in parallel)", s.vt_limit)
         loop = asyncio.get_running_loop()
         next_slot = 0.0
+        stopped_time = False
         while len(self.checked) < s.vt_limit and ctx.vt.enabled:
+            # external time budget: stop starting new requests once it is spent
+            if ctx.external_deadline is not None and loop.time() >= ctx.external_deadline:
+                stopped_time = True
+                break
             # wait for the quota slot first, so the choice uses the freshest data
             delay = next_slot - loop.time()
             if delay > 0:
+                if ctx.external_deadline is not None and loop.time() + delay >= ctx.external_deadline:
+                    stopped_time = True
+                    break
                 await asyncio.sleep(delay)
             c = self._pick()
             if c is None:
@@ -170,6 +182,8 @@ class VirusTotalWorker:
             r.advance("vt", info=c.domain[:40])
         flagged = sum(1 for c in self.checked if c.vt and c.vt.malicious)
         msg = f"{len(self.checked)} domains checked, {flagged} flagged"
+        if stopped_time:
+            msg += f" (stopped: time limit {int(s.wait_limit)}s reached)"
         if ctx.vt.disabled_reason:
             msg += f" (stopped: {ctx.vt.disabled_reason})"
         r.done("vt", msg)

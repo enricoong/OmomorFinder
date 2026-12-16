@@ -113,6 +113,12 @@ class Settings:
         vt_limit (int): Max domains sent to VirusTotal per scan.
         abuse_limit (int): Max IPs sent to AbuseIPDB per scan.
         whois_limit (int): Max uncached queries per port-43 WHOIS server.
+        wait_limit (float): Wall-clock budget, in seconds, for the paced
+            external reputation lookups (VirusTotal + AbuseIPDB). Once it is
+            exceeded no new such request is started and the scan continues with
+            whatever came back. Default 300 (5 minutes).
+        wait_limit_enabled (bool): Whether `wait_limit` is enforced; False lets
+            those lookups run as long as they need (--disable-wait-limit).
         ct_enabled (bool): Query Certificate Transparency.
         use_cache (bool): Read from the persistent cache.
         include_mixed_script (bool): Keep mixed-script IDN candidates.
@@ -142,6 +148,8 @@ class Settings:
     vt_limit: int = 25
     abuse_limit: int = 80
     whois_limit: int = 40
+    wait_limit: float = 300.0
+    wait_limit_enabled: bool = True
     ct_enabled: bool = True
     use_cache: bool = True
     include_mixed_script: bool = False

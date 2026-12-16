@@ -149,6 +149,9 @@ class ScanContext:
         urlscan (UrlscanClient): urlscan.io client.
         screens (Screenshotter | None): Headless browser (deep mode).
         embedder (EmbeddingModel | None): NLP model (deep mode).
+        external_deadline (float | None): Event-loop time (``loop.time()``)
+            after which the paced external reputation lookups stop starting new
+            requests; None disables the budget (--disable-wait-limit).
     """
 
     settings: Settings
@@ -167,6 +170,7 @@ class ScanContext:
     urlscan: UrlscanClient
     screens: Screenshotter | None = None
     embedder: EmbeddingModel | None = None
+    external_deadline: float | None = None
 
     @classmethod
     def build(cls, settings: Settings, reporter: Reporter, out_dir: Path) -> ScanContext:

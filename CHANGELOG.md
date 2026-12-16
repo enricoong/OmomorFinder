@@ -11,6 +11,26 @@ e il progetto adotta il [Semantic Versioning](https://semver.org/lang/it/):
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-16
+
+### Added
+- `omomorfinder campaign --create-campaign`: crea la campagna in Gophish con un
+  profilo SMTP che **non consegna** (host locale morto, porta 1), così la landing
+  page viene **servita** e i click sono tracciati, ma **nessuna e-mail può partire**.
+  L'output stampa il **link della/e landing page** da visitare.
+- `--phish-url` per l'indirizzo base del phishing server usato nei link landing
+  (default: `http://<host di GOPHISH_URL>`).
+- Timeout dei servizi esterni: budget di **5 minuti** (default) per
+  VirusTotal/AbuseIPDB; allo scadere si fermano e la scansione prosegue col resto.
+  `--wait-limit SECONDI` per modificarlo, `--disable-wait-limit` per toglierlo.
+
+### Changed
+- `--from-scan` ora accetta un file, una **cartella** (usa la scansione più recente)
+  o un glob, con fallback automatico sul nome sanitizzato (dot→underscore): basta
+  `--from-scan risultati`.
+- Output della campagna più sobrio: un solo avviso "simulazione didattica",
+  rimossi i banner e i promemoria ripetuti.
+
 ## [1.4.0] - 2026-12-16
 
 ### Added
