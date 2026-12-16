@@ -15,9 +15,9 @@ Naming is deterministic so each object can be found again by name:
     group    "<campaign> - <segment> targets"
 
 Safety:
-    * `page_payload` always sets ``capture_credentials`` and
-      ``capture_passwords`` to ``false`` - this exercise never stores a real
-      password, even on the login-look landing page.
+    * `page_payload` follows the campaign's capture settings: credentials are
+      recorded by default (so training metrics work) but the password is stored
+      only when the operator opts in with ``--capture-passwords``.
     * `campaign_payload` exists only to document the intended campaign in the
       exported ``campaign.json``. It is **never** sent to Gophish by this tool
       (the REST client has no campaigns path): creating a campaign object is
@@ -162,7 +162,11 @@ def template_payload(campaign: Campaign, email: GeneratedEmail) -> dict:
 
 def page_payload(campaign: Campaign) -> dict:
     """
-    Build the Gophish landing-page object (credential capture always off).
+    Build the Gophish landing-page object.
+
+    Capture follows the campaign: `capture_credentials` records who submitted and
+    the non-password fields (default on, so Gophish's "Submitted Data" populates),
+    `capture_passwords` also stores the typed password (opt-in, default off).
 
     Args:
         campaign (Campaign): The campaign.
@@ -172,8 +176,8 @@ def page_payload(campaign: Campaign) -> dict:
     return {
         "name": page_name(campaign),
         "html": campaign.landing_html,
-        "capture_credentials": False,
-        "capture_passwords": False,
+        "capture_credentials": campaign.capture_credentials,
+        "capture_passwords": campaign.capture_passwords,
         "redirect_url": "",
     }
 
@@ -274,7 +278,7 @@ def _readme(campaign: Campaign) -> str:
         f"{campaign.disclaimer}\n\n"
         "Files:\n"
         "  email_templates.json  one Gophish e-mail template per segment\n"
-        "  landing_page.json     the landing page (capture_credentials/passwords = false)\n"
+        "  landing_page.json     the landing page object (capture follows your flags)\n"
         "  groups.json           one target group per segment\n"
         "  campaign.json         DOCUMENTATION ONLY - the intended campaign linking\n"
         "                        template+page+group. NOT pushed. Creating a campaign\n"
@@ -282,11 +286,11 @@ def _readme(campaign: Campaign) -> str:
         "                        Gophish UI only if the exercise is authorised.\n"
         "  previews/             the e-mail bodies as .html and .txt for review\n"
         "  landing.html          the landing page, standalone\n\n"
-        "Push the template, landing page and groups into a running Gophish with\n"
-        "'omomorfinder campaign ... --push'. That stages the objects so you can review\n"
-        "and screenshot them; it NEVER creates a campaign and NEVER sends e-mail. The\n"
-        f"documentation campaign.json references a placeholder sending profile named\n"
-        f"'{PLACEHOLDER_SMTP}'.\n"
+        "Stage the template, landing page and groups in a running Gophish with\n"
+        "'omomorfinder campaign ... --push'; add --create-campaign to also create the\n"
+        "campaign, bound to a non-delivering sending profile, so the landing page is\n"
+        "served for testing. No e-mail is ever delivered. The documentation campaign.json\n"
+        f"references a placeholder sending profile named '{PLACEHOLDER_SMTP}'.\n"
     )
 
 

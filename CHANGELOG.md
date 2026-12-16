@@ -11,6 +11,21 @@ e il progetto adotta il [Semantic Versioning](https://semver.org/lang/it/):
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-16
+
+### Changed
+- **Cattura dati attiva di default** nella landing: `capture_credentials` ora è
+  `true`, così la tabella "Submitted Data" di Gophish si popola (chi invia +
+  campi non-password). La **password** NON viene salvata salvo opt-in.
+
+### Added
+- `--capture-passwords` (salva anche la password digitata) e `--no-capture`
+  (non registra nulla, stile awareness).
+
+### Notes
+- Gophish fotografa la landing alla creazione della campagna: dopo aver cambiato
+  pagina o cattura, **ri-esegui `--create-campaign`** per ricreare la campagna.
+
 ## [1.5.1] - 2026-12-16
 
 ### Fixed

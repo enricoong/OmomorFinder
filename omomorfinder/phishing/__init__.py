@@ -8,16 +8,16 @@ picks a fitting pretext per audience segment, generates the e-mail subject and
 body, a landing page and Gophish objects, and can push them to a running
 Gophish so the campaign can be reviewed and screenshotted.
 
-IMPORTANT - this subsystem never delivers e-mail and never captures any data:
+IMPORTANT - this subsystem never delivers e-mail:
 
 * there is no SMTP client anywhere in this package;
 * it can create a Gophish campaign (so the landing page is served and clicks are
   tracked for realistic testing), but only together with a *non-delivering*
   sending profile - a dead local SMTP host - so no message can leave the machine;
-* the landing page object always has credential/password capture off.
+* the landing page records submitted data by default (training metrics), but the
+  typed password is stored only when the operator opts in (--capture-passwords).
 
-It is meant to prepare an authorised internal exercise and produce evidence for
-whoever decides whether to run the real campaign - not to attack third parties.
+It is meant for an authorised internal exercise, not to attack third parties.
 
 Modules:
     models.py       dataclasses (Recipient, Scenario, GeneratedEmail, Campaign)

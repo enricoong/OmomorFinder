@@ -201,6 +201,7 @@ def build_campaign(recipients: list[Recipient], *, brand: str, brand_domain: str
                    scenario_id: str | None = None, name: str = "",
                    landing_style: str = "login",
                    landing_html: str | None = None, landing_source: str = "",
+                   capture_credentials: bool = True, capture_passwords: bool = False,
                    lang: str = "it") -> Campaign:
     """
     Build a complete simulated campaign.
@@ -221,6 +222,8 @@ def build_campaign(recipients: list[Recipient], *, brand: str, brand_domain: str
             built-in page for `landing_style` is generated.
         landing_source (str): Description of where the landing came from; filled
             automatically for the built-in pages when left empty.
+        capture_credentials (bool): Record submitted data in Gophish (default True).
+        capture_passwords (bool): Also store the submitted password (default False).
         lang (str): Content language tag.
     Returns:
         Campaign: The assembled campaign (nothing is sent or launched).
@@ -253,5 +256,7 @@ def build_campaign(recipients: list[Recipient], *, brand: str, brand_domain: str
         brand=brand, brand_domain=brand_domain,
         spoof_domains=list(dict.fromkeys(e.spoof_domain for e in emails)),
         emails=emails, landing_html=landing_html, landing_source=landing_source,
+        capture_credentials=capture_credentials,
+        capture_passwords=capture_passwords and capture_credentials,
         recipients_total=len(recipients), lang=lang,
     )

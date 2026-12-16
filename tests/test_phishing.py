@@ -105,21 +105,29 @@ def test_awareness_landing_style():
     assert 'type="password"' not in camp.landing_html
 
 
-def test_no_capture_no_campaign_push(tmp_path):
-    """Export never enables capture; the staged page payload keeps capture off."""
+def test_capture_defaults_and_flags(tmp_path):
+    """Default captures credentials but not passwords; flags toggle each."""
     people = parse_recipients("mario@acme.com,Mario,,,\n")
-    camp = build_campaign(people, brand="Acme", brand_domain="acme.com")
-    files = export_gophish(camp, people, tmp_path)
 
-    page = json.loads((tmp_path / "landing_page.json").read_text(encoding="utf-8"))
-    assert page["capture_credentials"] is False
-    assert page["capture_passwords"] is False
-    # The live payload builder matches the exported file.
-    assert page_payload(camp)["capture_passwords"] is False
+    default = build_campaign(people, brand="Acme", brand_domain="acme.com")
+    assert default.capture_credentials is True
+    assert default.capture_passwords is False
+    assert page_payload(default)["capture_credentials"] is True
+    assert page_payload(default)["capture_passwords"] is False
 
+    with_pw = build_campaign(people, brand="Acme", brand_domain="acme.com", capture_passwords=True)
+    assert with_pw.capture_passwords is True
+
+    # passwords require credentials: --no-capture forces everything off
+    off = build_campaign(people, brand="Acme", brand_domain="acme.com",
+                         capture_credentials=False, capture_passwords=True)
+    assert off.capture_credentials is False
+    assert off.capture_passwords is False
+
+    files = export_gophish(default, people, tmp_path)
     readme = (tmp_path / "README.txt").read_text(encoding="utf-8")
-    assert "never sends" in readme.lower()
-    # campaign.json is documentation only (it is not pushed by the tool).
+    assert "no e-mail is ever delivered" in readme.lower()
+    # campaign.json is documentation of the intended campaign.
     assert any(p.endswith("campaign.json") for p in files)
 
 

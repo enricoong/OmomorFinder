@@ -92,6 +92,11 @@ def build_campaign_parser() -> argparse.ArgumentParser:
                         "'awareness' (educational debrief page)")
     p.add_argument("--landing", metavar="FILE", type=Path,
                    help="custom landing-page HTML (overrides --landing-style)")
+    p.add_argument("--capture-passwords", action="store_true",
+                   help="also store the submitted password in Gophish (opt-in); by default "
+                        "credentials are captured but passwords are NOT stored")
+    p.add_argument("--no-capture", action="store_true",
+                   help="record nothing submitted (awareness-only: 'Submitted Data' stays empty)")
     p.add_argument("--name", metavar="NAME", help="campaign name")
     p.add_argument("--list-scenarios", action="store_true", help="list the available pretexts and exit")
     p.add_argument("-o", "--output", metavar="DIR", type=Path,
@@ -506,6 +511,7 @@ def run_campaign(argv: list[str], console: Console) -> int:
             context=args.context, scenario_id=args.scenario, name=args.name or "",
             landing_style=args.landing_style,
             landing_html=landing_html, landing_source=landing_source or "",
+            capture_credentials=not args.no_capture, capture_passwords=args.capture_passwords,
         )
     except CampaignError as exc:
         raise SystemExit(f"campaign: {exc}") from exc

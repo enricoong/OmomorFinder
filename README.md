@@ -218,9 +218,12 @@ Opzioni principali: `--from-scan PATH` (file, **cartella** o glob — la scansio
 `--spoof` (dominio lookalike), `-r FILE` (destinatari; senza, un gruppo campione su `example.com`),
 `--landing-style login|awareness`, `--create-campaign` (+ `--phish-url`), `--scenario` /
 `--list-scenarios`, `--check`. Configurazione Gophish via `GOPHISH_URL` / `GOPHISH_API_KEY` (ambiente o
-`.env`). La garanzia "niente invio" è nel codice: nessun client SMTP, e la campagna — quando creata — è
-legata a un profilo SMTP che non può consegnare; la landing ha sempre la cattura credenziali/password
-disattivata.
+`.env`).
+
+**Niente invio, per costruzione**: nessun client SMTP e la campagna — quando creata — è legata a un
+profilo SMTP che non può consegnare. **Cattura dati**: di default la landing registra i dati inviati
+(chi ha inviato e i campi non-password), così la tabella "Submitted Data" di Gophish si popola; la
+**password** viene salvata solo con `--capture-passwords`, e `--no-capture` disattiva ogni raccolta.
 
 ## Domini del brand (siti nazionali ufficiali)
 

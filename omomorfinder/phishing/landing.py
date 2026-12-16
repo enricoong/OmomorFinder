@@ -5,10 +5,9 @@ Two built-in pages are available:
 
 * `build_login_landing` (default) - a realistic, brand-styled **login page**.
   It is what an attacker's credential-harvest page would look like, so the
-  deliverable screenshots show a convincing lure. It is **never launched** and
-  the Gophish page object is always created with credential/password capture
-  **off** (see `gophish.page_payload`), so even if it were served it would
-  store nothing.
+  deliverable screenshots show a convincing lure. No e-mail is ever delivered.
+  Gophish records submitted data by default for training metrics, but the typed
+  password is stored only when the operator opts in (see `gophish.page_payload`).
 * `build_awareness_landing` - the educational page a trainee would reach in a
   real exercise: it reveals the test and lists the red flags. Selected with
   ``--landing-style awareness``.
@@ -24,7 +23,7 @@ from html import escape
 # Not shown on screen; marks the HTML as a simulation artefact for anyone who
 # inspects the page source.
 _SIM_MARKER = ("<!-- OmomorFinder simulation artefact: authorised security-awareness "
-               "test. Not launched, no data captured. -->")
+               "test. No e-mail is delivered. -->")
 
 
 def build_login_landing(brand: str, brand_domain: str) -> str:

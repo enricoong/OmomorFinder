@@ -13,8 +13,9 @@ l'ente/responsabile a decidere se (e quando) autorizzare la campagna reale.
 - **nessun invio e-mail** — non esiste alcun client SMTP in OmomorFinder;
 - **nessun lancio** — il client REST non conosce la collezione `/api/campaigns/` di Gophish (creare
   quell'oggetto è ciò che fa partire l'invio): può solo caricare template, landing page e gruppi;
-- **nessuna raccolta dati** — la landing page è creata con `capture_credentials` e `capture_passwords`
-  a `false`, anche quando è in stile "login".
+- **cattura dati** — di default la landing registra i dati inviati (chi invia + campi non-password),
+  così la tabella "Submitted Data" di Gophish si popola; la **password** viene salvata solo con
+  `--capture-passwords`, e `--no-capture` disattiva ogni raccolta.
 
 ---
 
@@ -97,6 +98,9 @@ Cosa fa ogni opzione:
   tracciati, ma **nessuna e-mail può partire**. L'output stampa il **link della/e landing page**.
 - `--phish-url URL` — indirizzo base del phishing server per i link landing (default:
   `http://<host di GOPHISH_URL>`, es. `--phish-url http://<ip-della-VM>`).
+- `--capture-passwords` — salva anche la password digitata (opt-in). Senza, si cattura comunque chi ha
+  inviato e i campi non-password.
+- `--no-capture` — non registra nulla (stile awareness: "Submitted Data" resta vuoto).
 - `-o DIR` — esporta anche i file in locale (anteprime `.html`/`.txt`, `landing.html`, gli oggetti
   `.json` e un `README.txt`).
 
@@ -111,7 +115,7 @@ Dopo `--push`, in Gophish trovi gli oggetti pronti. Da screenshottare per l'ente
 
 - **Email Templates → `<campagna> - <segmento>`**: oggetto e corpo dell'e-mail mirata (usa l'anteprima
   di Gophish).
-- **Landing Pages → `<campagna> - landing`**: la pagina di login (capture disattivata).
+- **Landing Pages → `<campagna> - landing`**: la pagina di login.
 - **Users & Groups → `<campagna> - <segmento> targets`**: i destinatari segmentati.
 - Il form **New Campaign**: selezionando template, landing, gruppo e un (eventuale) sending profile si
   vede la campagna "pronta da lanciare" — **non premere Launch**: la campagna reale non fa parte di
@@ -121,6 +125,10 @@ Con `--create-campaign` la campagna viene creata davvero (ma con un profilo che 
 landing page è quindi **servita** e puoi visitarla dal **link stampato in output**
 (`http://<phish-url>/?rid=...`), cliccare, vedere il form e i click tracciati — il tutto senza che
 parta alcuna e-mail. Imposta `--phish-url` all'indirizzo della VM se il default non è raggiungibile.
+
+Nota: Gophish "fotografa" la landing al momento della creazione della campagna. Se cambi la pagina o le
+impostazioni di cattura **dopo**, **ri-esegui `--create-campaign`** (il tool ricrea campagna e oggetti):
+una campagna già esistente continua a usare la versione precedente e "Submitted Data" resterebbe vuoto.
 
 Il file `campaign.json` (con `-o`) documenta la campagna (quale template, pagina e gruppo collega):
 serve da riferimento scritto, **non viene caricato** da OmomorFinder.
