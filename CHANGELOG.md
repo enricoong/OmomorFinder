@@ -11,44 +11,6 @@ e il progetto adotta il [Semantic Versioning](https://semver.org/lang/it/):
 
 ## [Unreleased]
 
-## [1.5.0] - 2026-12-02
-
-### Added
-- **Integrazione diretta con Gophish** (client REST in `phishing/gophish_api.py`), per pilotare da
-  `omomorfinder campaign` un'istanza Gophish in esecuzione (di default `https://localhost:3333`,
-  certificato self-signed accettato; chiave da `GOPHISH_API_KEY`, URL da `GOPHISH_URL`):
-  - `--check` verifica la connessione ed elenca i profili di invio;
-  - `--push` carica landing page, template e gruppi (upsert per nome: rieseguibile); **non invia**;
-  - `--launch` crea e avvia le campagne in Gophish (**invia** e-mail): richiede un profilo SMTP
-    esistente (`--smtp-name`, creato dall'utente in Gophish) e **chiede conferma**; senza terminale
-    interattivo e senza `-y` non invia; `--landing-url` imposta l'host del phishing server;
-  - i costruttori dei payload Gophish sono condivisi tra l'export su file e il push via API.
-- Guida `docs/GOPHISH.md`: cos'è Gophish, API key, profilo SMTP, flusso scan → `--from-scan` →
-  `--push` → `--launch`, DNS/landing e note etiche.
-
-### Changed
-- `phishing/gophish.py` espone i costruttori di payload (`template_payload`, `page_payload`,
-  `group_payload`, `campaign_payload`) riusati sia dall'export su file sia dall'integrazione API.
-
-## [1.4.0] - 2026-12-02
-
-### Added
-- **Simulazione di campagne di phishing** per l'awareness aziendale, nel nuovo sottocomando
-  `omomorfinder campaign` (sottopacchetto `phishing/`, indipendente dallo scanner e dalle sue
-  dipendenze pesanti). **Non invia alcuna e-mail**: genera solo i contenuti.
-  - in base al reparto/contesto di ogni destinatario sceglie il pretesto piu' adatto (libreria
-    `scenarios.py`: password IT, MFA, busta paga/welfare HR, fattura, BEC del vertice, documento
-    condiviso, consegna pacco) e produce oggetto e corpo mirati, una e-mail per segmento;
-  - destinatari da file (una e-mail per riga o CSV con reparto/seniority); `--from-scan` riusa i
-    domini lookalike trovati da una scansione come mittente/host del link; `--spoof` per indicarli
-    a mano; `--scenario` forza un pretesto; `--list-scenarios` li elenca;
-  - mostra i segnali rivelatori e la lezione di awareness per ogni e-mail;
-  - `-o` esporta i file importabili in Gophish (template, landing, gruppi, campagne) piu' le
-    anteprime HTML/testo. La landing predefinita e' una pagina educativa che non raccoglie password
-    (`capture_passwords: false`); nessun client SMTP e nessuna chiamata di invio esistono nel codice.
-- `omomorfinder.ui` espone `ResultRenderer`/`LiveReporter`/`SilentReporter` in modo pigro (PEP 562),
-  cosi' importare la sola `ui.theme` non trascina la pipeline di analisi.
-
 ## [1.3.1] - 2026-12-02
 
 ### Changed

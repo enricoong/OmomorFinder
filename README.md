@@ -104,7 +104,7 @@ famiglie va fatto a mano (se uno screenshot fallisce, l'errore di Playwright ind
 ### Alternativa: pipx
 
 ```bash
-pipx install "git+https://github.com/enricoong/omomorfinder.git@v1.5.0"
+pipx install "git+https://github.com/enricoong/omomorfinder.git@v1.3.1"
 pipx install "omomorfinder[deep] @ git+https://github.com/enricoong/omomorfinder.git"
 omomorfinder --setup
 ```
@@ -126,8 +126,6 @@ Facoltative, in `~/.config/omomorfinder/.env` (oppure `.env` nella cartella corr
 VT_API_KEY=...          # VirusTotal (free: 4 req/min)
 ABUSEIPDB_API_KEY=...   # AbuseIPDB (free: 1000/giorno)
 URLSCAN_API_KEY=...     # urlscan.io (facoltativa)
-GOPHISH_URL=...         # Gophish admin (default https://localhost:3333), per 'campaign --push'
-GOPHISH_API_KEY=...     # Gophish API key (Account Settings), per 'campaign --push/--launch'
 ```
 
 ## Uso
@@ -187,67 +185,6 @@ DMARC: un SPF che autorizza mittenti (`include:`, `ip4:`, `mx`...) aggiunge punt
 e-mail"), un DMARC pubblicato ancora un po' (la posta passa i controlli dei destinatari); al
 contrario `v=spf1 -all` toglie punti e un dominio "blindato" (nessun MX, SPF `-all`, DMARC
 `p=reject`), tipico delle registrazioni difensive, ne toglie di più.
-
-## Simulazione di campagne di phishing (awareness)
-
-> ⚠️ **Solo simulazione didattica.** Il sottocomando `campaign` **non invia alcuna e-mail**: genera
-> l'oggetto e il corpo dei messaggi, una landing page e i file importabili in [Gophish](https://getgophish.com/).
-> Serve a preparare test di *security awareness* interni e autorizzati, per formare il personale a
-> riconoscere il phishing. Nel pacchetto non esistono client SMTP né chiamate di invio a Gophish.
-
-Partendo dall'elenco dei destinatari e dal contesto della campagna, OmomorFinder sceglie per ogni
-**segmento di pubblico** il pretesto più adatto (busta paga per l'amministrazione, scadenza password
-per l'IT, richiesta urgente del vertice — BEC — per i dirigenti…) e produce un'e-mail mirata. Se i
-destinatari appartengono a reparti diversi, vengono mostrate e-mail diverse, una per segmento.
-
-```bash
-omomorfinder campaign --list-scenarios                       # elenca i pretesti disponibili
-omomorfinder campaign -r persone.csv --brand-domain example.com
-omomorfinder campaign -r persone.txt --from-scan scan.json --context finance
-omomorfinder campaign -r persone.csv --brand-domain example.com --scenario exec-ceo -o campagna
-```
-
-**Destinatari.** Un file con un'e-mail per riga, oppure un CSV (anche con `;`) con colonne opzionali:
-
-```
-email,first_name,last_name,department,seniority,position
-mario.rossi@example.com,Mario,Rossi,amministrazione,impiegato,Contabile
-```
-
-Il **reparto** (anche in italiano: `amministrazione`, `informatica`, `risorse umane`, `direzione`…)
-determina la segmentazione; la **seniority** (`impiegato`/`responsabile`/`dirigente`) serve ai
-pretesti rivolti ai ruoli apicali. Senza colonne, i destinatari si raggruppano sul `--context` della
-campagna; il nome viene dedotto dalla parte locale dell'indirizzo quando manca.
-
-**Domini lookalike.** Con `--from-scan scan.json` (il JSON prodotto da `omomorfinder -o`/`--json`) la
-campagna riusa i domini lookalike già trovati — prima i più pericolosi — come mittente e host del
-link, così il test è realistico. In alternativa si indicano a mano con `--spoof dominio1,dominio2`.
-
-**Cosa viene generato.** Per ogni segmento: mittente falsificato, oggetto, corpo (anteprima con un
-nome reale e versione con le variabili Gophish `{{.FirstName}}`/`{{.URL}}`), i **segnali** che un
-dipendente dovrebbe riconoscere e la **lezione** di awareness. Con `-o CARTELLA` vengono scritti i
-file importabili in Gophish (`email_templates.json`, `landing_page.json`, `groups.json`,
-`campaigns.json`), le anteprime `.html`/`.txt` e la landing page. La landing predefinita è una
-**pagina educativa** ("questo era un test") che non imita un login e non raccoglie password
-(`capture_passwords: false`).
-
-**Integrazione diretta con Gophish.** Invece di importare i file a mano, OmomorFinder può caricarli
-nel tuo [Gophish](https://getgophish.com/) via API. Imposta `GOPHISH_URL` (default
-`https://localhost:3333`) e `GOPHISH_API_KEY` (dalla pagina *Account Settings* di Gophish), poi:
-
-```bash
-omomorfinder campaign --check                               # verifica la connessione
-omomorfinder campaign -r persone.csv --from-scan scan.json --push   # carica landing+template+gruppi
-omomorfinder campaign -r persone.csv --from-scan scan.json --push \
-             --launch --smtp-name "Lab SMTP" --landing-url http://<ip-kali>   # avvia l'invio
-```
-
-`--push` carica la pagina, i template e i gruppi (e li aggiorna se li riesegui): **non invia nulla**.
-`--launch` crea la campagna in Gophish, che fa partire le e-mail: richiede un profilo SMTP esistente
-(`--smtp-name`, che crei tu in Gophish — OmomorFinder non gestisce credenziali di posta) e **chiede
-conferma** prima di inviare; senza terminale interattivo e senza `-y` non invia. Il certificato
-self-signed dell'admin è accettato di default (`--verify-tls` per verificarlo). Guida completa a
-Gophish e al flusso di lavoro: [docs/GOPHISH.md](docs/GOPHISH.md).
 
 ## Domini del brand (siti nazionali ufficiali)
 
@@ -345,7 +282,6 @@ livello usano solo quelli del livello precedente e i modelli dati comuni (`model
 | presentazione | `observed.py`, `advice.py` | dati osservati e raccomandazioni, **condivisi** da terminale e report |
 | | `ui/` | `theme`, `widgets`, `live` (progresso + comandi live), `render` (report a terminale) |
 | | `report.py`, `report_md.py` | export JSON/CSV e report Markdown |
-| simulazione | `phishing/` | sottocomando `campaign` (indipendente dallo scanner): `scenarios` (libreria dei pretesti), `recipients`, `campaign` (segmentazione + riempimento template), `landing`, `gophish` (payload + export su file), `gophish_api` (client REST per `--push`/`--launch`), `render`, `cli` |
 
 Ogni modulo, classe e funzione ha una docstring (in inglese) con descrizione, input e output.
 
@@ -361,8 +297,6 @@ Ogni modulo, classe e funzione ha una docstring (in inglese) con descrizione, in
 | mostrare un **nuovo dato** di un dominio | `observed.candidate_facts`: compare sia nelle schede a terminale sia nel report |
 | aggiungere una **raccomandazione** | `advice.build_recommendations` |
 | cambiare l'**ordine degli stadi** o il parallelismo | `pipeline/scanner.py` |
-| aggiungere un **pretesto di phishing** (simulazione) | un `Scenario` nella tupla `SCENARIOS` di `phishing/scenarios.py` |
-| cambiare **cosa si carica su Gophish** | i costruttori di payload in `phishing/gophish.py` (usati sia dall'export su file sia dal push via API) |
 
 ## Sviluppo
 
