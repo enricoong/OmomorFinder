@@ -11,6 +11,31 @@ e il progetto adotta il [Semantic Versioning](https://semver.org/lang/it/):
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-16
+
+### Added
+- **Sottocomando `omomorfinder campaign`**: integrazione nativa con
+  [Gophish](https://getgophish.com) per *predisporre* (staging) una campagna di
+  phishing-awareness su un dominio lookalike trovato dallo scanner. Genera e-mail
+  mirate per segmento (reparto/seniority), una landing page e gli oggetti Gophish,
+  e con `--push` li carica su un Gophish in esecuzione per poterli rivedere e
+  screenshottare.
+  - `--from-scan FILE` riusa brand e domini lookalike da un JSON di scansione;
+    in alternativa `--spoof` / `--brand-domain`.
+  - `--landing-style login|awareness`: pagina di login realistica (default) o
+    pagina di debrief educativa; `--landing FILE` per una pagina personalizzata.
+  - `-r FILE` destinatari da file (una e-mail per riga o CSV); senza, un gruppo
+    campione su `example.com`. `-o DIR` esporta template/landing/gruppi + anteprime.
+  - `--check` verifica connessione e API key; `--list-scenarios` elenca i pretesti.
+- Guida `docs/GOPHISH.md` al flusso "prepara e screenshotta".
+
+### Security
+- **Nessun invio, nessun lancio, nessuna raccolta dati, per costruzione**: non
+  esiste alcun client SMTP; il client REST Gophish non conosce la collezione
+  `/api/campaigns/` (creare una campagna = invio), quindi può solo caricare
+  template, landing page e gruppi; la landing ha sempre `capture_credentials` e
+  `capture_passwords` a `false`. Pensato per test interni autorizzati.
+
 ## [1.3.1] - 2026-12-02
 
 ### Changed

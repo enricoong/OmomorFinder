@@ -41,8 +41,10 @@ examples:
   omomorfinder example.com example.it -f more.txt  (several domains, one after the other)
   omomorfinder example.com --proxy socks5://127.0.0.1:9050 --resolvers 1.1.1.1,9.9.9.9
   omomorfinder --setup
+  omomorfinder campaign --from-scan results/example.com-*.json --push   (stage a Gophish awareness campaign)
 
 the target is a domain (example.com, exämple.de), not a URL.
+run 'omomorfinder campaign -h' for the phishing-awareness simulation sub-command (no e-mail is ever sent).
 api keys (environment or .env in the current dir / ~/.config/omomorfinder/.env):
   VT_API_KEY, ABUSEIPDB_API_KEY, URLSCAN_API_KEY, VT_RATE_PER_MIN (default 4)
 """
@@ -464,6 +466,16 @@ def main(argv: list[str] | None = None) -> int:
     Returns:
         int: Process exit code.
     """
+    raw = sys.argv[1:] if argv is None else list(argv)
+    if raw and raw[0] == "campaign":
+        from .phishing.cli import run_campaign
+        load_dotenv_files()  # pick up GOPHISH_URL / GOPHISH_API_KEY from a .env
+        console = Console(highlight=False, no_color="--no-color" in raw, soft_wrap=False)
+        try:
+            return run_campaign(raw[1:], console)
+        except KeyboardInterrupt:
+            console.print("\n[bold #ffd000]▲[/] interrupted by user")
+            return 130
     args = build_parser().parse_args(argv)
     console = Console(highlight=False, no_color=args.no_color, stderr=args.json, soft_wrap=False)
     logging.basicConfig(

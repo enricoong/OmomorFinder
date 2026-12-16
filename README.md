@@ -186,6 +186,38 @@ e-mail"), un DMARC pubblicato ancora un po' (la posta passa i controlli dei dest
 contrario `v=spf1 -all` toglie punti e un dominio "blindato" (nessun MX, SPF `-all`, DMARC
 `p=reject`), tipico delle registrazioni difensive, ne toglie di più.
 
+## Campagna di phishing-awareness (simulazione con Gophish)
+
+> ⚠️ **Solo uso didattico e autorizzato.** Prepara una campagna **solo** per destinatari
+> consenzienti (i tuoi colleghi/compagni in un test interno) e in un ambiente di laboratorio.
+> Non usarlo mai su persone o aziende terze. Vedi [`docs/GOPHISH.md`](docs/GOPHISH.md).
+
+Il sottocomando `omomorfinder campaign` *predispone* una campagna di phishing-awareness su uno dei
+domini lookalike trovati dallo scanner e la carica su [Gophish](https://getgophish.com), così da
+poterla rivedere e raccogliere gli screenshot da consegnare a chi deciderà se autorizzare la
+campagna reale. **Non invia e-mail, non lancia nessuna campagna e non raccoglie alcun dato**: genera
+solo i contenuti (template, landing page, gruppi) e li mette in Gophish pronti da guardare.
+
+```bash
+# 1) scansione del dominio aziendale, salva i risultati (serve il JSON)
+omomorfinder example.com -o risultati
+
+# 2) prepara la campagna sul lookalike trovato e caricala su Gophish (NON invia, NON lancia)
+omomorfinder campaign --from-scan risultati/example.com-*.json --push
+
+# in alternativa, dominio e brand espliciti:
+omomorfinder campaign --spoof acrne.com --brand-domain acme.com --push
+
+# solo file locali da aprire/screenshottare, senza toccare Gophish:
+omomorfinder campaign --spoof acrne.com --brand-domain acme.com -o out
+```
+
+Opzioni principali: `--from-scan` / `--spoof` (dominio lookalike), `-r FILE` (destinatari; senza, un
+gruppo campione su `example.com`), `--landing-style login|awareness`, `--scenario`/`--list-scenarios`,
+`--check` (verifica connessione). Configurazione Gophish via `GOPHISH_URL` / `GOPHISH_API_KEY`
+(ambiente o `.env`). La garanzia "niente invio" è nel codice: nessun client SMTP e il client REST non
+conosce la collezione delle campagne; la landing ha sempre la cattura credenziali/password disattivata.
+
 ## Domini del brand (siti nazionali ufficiali)
 
 Un sito nazionale ufficiale (es. `lavazza.it` per `lavazza.com`) ha login, logo e testo del brand:

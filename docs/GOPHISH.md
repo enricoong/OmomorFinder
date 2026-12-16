@@ -1,0 +1,132 @@
+# Guida a Gophish con OmomorFinder (simulazione, mai lanciata)
+
+> ⚠️ **Solo uso didattico e autorizzato.** Prepara una campagna **solo** per destinatari che hanno
+> acconsentito (colleghi/compagni in un test interno) e in un ambiente di laboratorio. Non usare mai
+> questi strumenti su persone o aziende terze. Conserva l'autorizzazione scritta del test.
+
+OmomorFinder trova i domini lookalike e genera i contenuti; **Gophish** è il framework su cui la
+campagna viene *predisposta*. In questo flusso la campagna **non viene mai lanciata**: si caricano su
+Gophish template, landing page e gruppi, se ne raccolgono gli **screenshot** come deliverable, e sarà
+l'ente/responsabile a decidere se (e quando) autorizzare la campagna reale.
+
+**Garanzie, nel codice:**
+- **nessun invio e-mail** — non esiste alcun client SMTP in OmomorFinder;
+- **nessun lancio** — il client REST non conosce la collezione `/api/campaigns/` di Gophish (creare
+  quell'oggetto è ciò che fa partire l'invio): può solo caricare template, landing page e gruppi;
+- **nessuna raccolta dati** — la landing page è creata con `capture_credentials` e `capture_passwords`
+  a `false`, anche quando è in stile "login".
+
+---
+
+## 1. Cos'è Gophish
+
+Server unico con due "facce":
+
+| Componente | Porta di default | A cosa serve |
+|------------|------------------|--------------|
+| **Admin server** | `https://127.0.0.1:3333` (cert self-signed) | la dashboard e le **API** che OmomorFinder usa |
+| **Phishing server** | `http://0.0.0.0:80` | servirebbe le landing page e traccerebbe i click (solo a campagna lanciata) |
+
+OmomorFinder parla con l'**admin** sulla porta 3333.
+
+---
+
+## 2. Avvio e API key
+
+1. Avvia Gophish sulla VM (gira su `:3333`). Al primo avvio stampa in console la **password
+   temporanea** dell'utente `admin`.
+2. Apri `https://127.0.0.1:3333`, accetta il certificato self-signed, accedi e cambia la password.
+3. Vai su **Account Settings** (in alto a destra): copia la **API Key**.
+
+---
+
+## 3. Dire a OmomorFinder dove trovare Gophish
+
+Due variabili d'ambiente (anche da un file `.env` nella cartella corrente o in
+`~/.config/omomorfinder/.env`):
+
+```bash
+export GOPHISH_URL="https://localhost:3333"      # opzionale, è già il default
+export GOPHISH_API_KEY="la-tua-api-key"
+```
+
+Verifica subito la connessione (il cert self-signed è accettato di default):
+
+```bash
+omomorfinder campaign --check
+```
+
+Dovresti vedere `● Gophish reachable at …` con il conteggio di profili SMTP, landing page e template.
+
+---
+
+## 4. Il flusso completo
+
+```bash
+# 1) scansiona il dominio aziendale e salva i risultati (serve il JSON)
+omomorfinder esempio.com -o risultati
+
+# 2) prepara la campagna sul lookalike trovato e caricala su Gophish (NON invia, NON lancia)
+omomorfinder campaign --from-scan risultati/esempio.com-*.json --push
+
+# dominio/brand espliciti, senza scansione:
+omomorfinder campaign --spoof acrne.com --brand-domain acme.com --push
+```
+
+Cosa fa ogni opzione:
+
+- `--from-scan FILE` — riusa brand e domini lookalike della scansione (sceglie i più pericolosi).
+- `--spoof LISTA|@FILE` — dominio/i lookalike da usare come mittente e host del link.
+- `--brand-domain` / `--brand` — il dominio legittimo e il nome del brand (dedotti dallo scan se assenti).
+- `-r FILE` — destinatari (una e-mail per riga o CSV con colonne
+  `email,first_name,last_name,department,seniority,position`). **Senza `-r`**, OmomorFinder usa un
+  piccolo **gruppo campione** su `example.com`, così la campagna in Gophish ha comunque un gruppo
+  completo da screenshottare: sostituiscilo con i destinatari reali autorizzati.
+- `--landing-style login|awareness` — landing di login realistica (default) o pagina di debrief.
+- `--landing FILE` — una tua landing page HTML al posto di quelle integrate.
+- `--scenario ID` / `--list-scenarios` — forza un pretesto per tutti / elenca i pretesti.
+- `--push` — carica su Gophish **landing page, template e gruppi**. **Non crea campagne, non invia.**
+  Rieseguirlo aggiorna gli oggetti con lo stesso nome.
+- `-o DIR` — esporta anche i file in locale (anteprime `.html`/`.txt`, `landing.html`, gli oggetti
+  `.json` e un `README.txt`).
+
+Non vuoi toccare Gophish via rete? Ometti `--push` e usa `-o CARTELLA`: ottieni i file da aprire e
+screenshottare, o da importare a mano dalla dashboard (voce *Import*).
+
+---
+
+## 5. Raccogliere gli screenshot (il deliverable)
+
+Dopo `--push`, in Gophish trovi gli oggetti pronti. Da screenshottare per l'ente:
+
+- **Email Templates → `<campagna> - <segmento>`**: oggetto e corpo dell'e-mail mirata (usa l'anteprima
+  di Gophish).
+- **Landing Pages → `<campagna> - landing`**: la pagina di login (capture disattivata).
+- **Users & Groups → `<campagna> - <segmento> targets`**: i destinatari segmentati.
+- Il form **New Campaign**: selezionando template, landing, gruppo e un (eventuale) sending profile si
+  vede la campagna "pronta da lanciare" — **non premere Launch**: la campagna reale non fa parte di
+  questo progetto.
+
+Il file `campaign.json` (con `-o`) documenta la campagna che *verrebbe* creata (quale template, pagina
+e gruppo collega): serve da riferimento scritto, **non viene caricato** da OmomorFinder.
+
+---
+
+## 6. Profilo SMTP e DNS (solo per completezza visiva)
+
+- **Sending profile**: OmomorFinder **non** lo crea e non vede mai credenziali di posta. Se vuoi che il
+  form "New Campaign" sia completo nello screenshot, creane uno a mano in Gophish (es. un mailserver di
+  test come [Mailpit](https://github.com/axllent/mailpit) su `127.0.0.1:1025`, senza autenticazione).
+  Non serve per lo staging.
+- **DNS**: perché, in una campagna reale, il link risolva al phishing server, il dominio lookalike
+  andrebbe puntato all'IP della VM (resolver di laboratorio o file `hosts` dei bersagli). In questo
+  flusso di sola anteprima non è necessario.
+
+---
+
+## 7. Promemoria etico
+
+- Solo destinatari **autorizzati**, in un ambiente di test.
+- Lo scopo è **formare e valutare**, non colpire: qui non parte nessuna e-mail e non si raccoglie nulla.
+- Informa i responsabili e conserva l'autorizzazione scritta prima di qualsiasi eventuale invio reale,
+  che resta **fuori** dallo scopo di OmomorFinder.

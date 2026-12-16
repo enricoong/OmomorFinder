@@ -25,6 +25,12 @@ screenshots/
 *.csv
 /*.json
 
+# --- Phishing-simulation export (-o) and recipient rosters --------------
+out/
+previews/
+recipients.csv
+roster.csv
+
 # --- Tooling ----------------------------------------------------------------
 .pytest_cache/
 .ruff_cache/
