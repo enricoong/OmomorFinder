@@ -162,3 +162,5 @@ def test_create_campaign_uses_non_delivering_profile(monkeypatch):
     assert len(campaigns) == 2
     assert all(c["smtp"]["name"] == NO_SEND_SMTP for c in campaigns)
     assert all(c["url"] == "http://lab.test" for c in campaigns)
+    # launch_date must be omitted (an empty string makes Gophish return HTTP 400).
+    assert all("launch_date" not in c for c in campaigns)

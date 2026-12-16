@@ -11,6 +11,14 @@ e il progetto adotta il [Semantic Versioning](https://semver.org/lang/it/):
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-16
+
+### Fixed
+- `--create-campaign` dava `HTTP 400: Invalid JSON structure` perché inviava
+  `launch_date: ""` a Gophish (che non lo decodifica in una data). Ora il campo
+  è omesso: Gophish lo interpreta come "adesso" e, con il profilo che non
+  consegna, la campagna si attiva e la landing è servita senza alcun invio.
+
 ## [1.5.0] - 2026-12-16
 
 ### Added

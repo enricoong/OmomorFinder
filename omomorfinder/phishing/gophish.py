@@ -213,13 +213,16 @@ def campaign_payload(campaign: Campaign, email: GeneratedEmail, *,
     Returns:
         dict: A Gophish `/api/campaigns/` object.
     """
+    # launch_date is intentionally omitted: Gophish rejects an empty string
+    # ("Invalid JSON structure") and treats a missing launch_date as "now", which
+    # is what we want (the campaign activates so the landing is served; with the
+    # non-delivering sending profile nothing is actually sent).
     return {
         "name": template_name(campaign, email),
         "template": {"name": template_name(campaign, email)},
         "page": {"name": page_name(campaign)},
         "smtp": {"name": smtp_name},
         "url": url or f"http://{email.spoof_domain}",
-        "launch_date": "",
         "groups": [{"name": group_name(campaign, email)}],
     }
 
